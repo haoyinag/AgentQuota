@@ -1,0 +1,23 @@
+package provider
+
+import (
+	"context"
+
+	"github.com/haoyinag/TokenUsage/internal/model"
+)
+
+// SourceKind distinguishes fast local providers from slower remote providers.
+type SourceKind int
+
+const (
+	SourceLocal SourceKind = iota
+	SourceRemote
+)
+
+// Provider is the extensible interface for any AI coding agent quota source.
+type Provider interface {
+	ID() string
+	Name() string
+	Kind() SourceKind
+	Fetch(ctx context.Context) (model.Snapshot, error)
+}
