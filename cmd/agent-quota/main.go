@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"path/filepath"
 	"time"
 
 	"github.com/haoyinag/TokenUsage/internal/config"
@@ -14,19 +15,42 @@ import (
 func main() {
 	cfg, _ := config.Load()
 
-	var providers []provider.Provider
+	var candidates []provider.Provider
 	if cfg.EnableAntigravity {
-		providers = append(providers, provider.NewAntigravity(
+		candidates = append(candidates, provider.NewAntigravity(
 			cfg.AgyCommand,
 			time.Duration(cfg.AgyTimeoutSeconds)*time.Second,
 			cfg.AgyRetries,
 		))
 	}
 	if cfg.EnableCodex {
-		providers = append(providers, provider.NewCodex(
+		candidates = append(candidates, provider.NewCodex(
 			cfg.CodexSessionsDir,
 			cfg.CodexMaxScanFiles,
 		))
+	}
+	if cfg.EnableClaudeCode {
+		candidates = append(candidates, provider.NewClaudeCode(
+			cfg.ClaudeProjectsDir,
+			cfg.ClaudeCodeMaxScanFiles,
+		))
+	}
+	if cfg.EnableDeepSeek {
+		candidates = append(candidates, provider.NewDeepSeek(
+			cfg.DeepSeekAPIKey,
+			cfg.DeepSeekEndpoint,
+		))
+	}
+	for _, customCfg := range cfg.CustomProviders {
+		candidates = append(candidates, provider.NewCustom(customCfg))
+	}
+
+	// Auto-Discovery: only activate providers that are installed/configured on this machine.
+	var providers []provider.Provider
+	for _, p := range candidates {
+		if provider.IsAvailable(p) {
+			providers = append(providers, p)
+		}
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -37,6 +61,7 @@ func main() {
 		providers,
 		time.Duration(cfg.LocalRefreshSeconds)*time.Second,
 		time.Duration(cfg.RemoteRefreshSeconds)*time.Second,
+		filepath.Join(config.Dir(), "cache.json"),
 		func(snapshots []model.Snapshot) {
 			if app != nil {
 				app.HandleUpdate(snapshots)

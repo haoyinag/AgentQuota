@@ -5,9 +5,21 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 )
 
-const AppName = "agent-quota-tray"
+const AppName = "agent-quota"
+
+// CustomProviderConfig defines an external command that outputs a model.Snapshot JSON.
+type CustomProviderConfig struct {
+	ID             string   `json:"id"`
+	Name           string   `json:"name"`
+	Command        string   `json:"command"`
+	Args           []string `json:"args,omitempty"`
+	Kind           string   `json:"kind,omitempty"` // "local" or "remote" (default "remote")
+	TimeoutSeconds int      `json:"timeout_seconds,omitempty"`
+	Enabled        bool     `json:"enabled"`
+}
 
 // Config holds user-configurable runtime settings.
 type Config struct {
@@ -24,6 +36,16 @@ type Config struct {
 	EnableCodex       bool   `json:"enable_codex"`
 	CodexSessionsDir  string `json:"codex_sessions_dir"`
 	CodexMaxScanFiles int    `json:"codex_max_scan_files"`
+
+	EnableClaudeCode       bool   `json:"enable_claude_code"`
+	ClaudeProjectsDir      string `json:"claude_projects_dir"`
+	ClaudeCodeMaxScanFiles int    `json:"claude_code_max_scan_files"`
+
+	EnableDeepSeek   bool   `json:"enable_deepseek"`
+	DeepSeekAPIKey   string `json:"deepseek_api_key,omitempty"`
+	DeepSeekEndpoint string `json:"deepseek_endpoint,omitempty"`
+
+	CustomProviders []CustomProviderConfig `json:"custom_providers,omitempty"`
 }
 
 // Default returns a Config populated with safe defaults.
@@ -43,13 +65,34 @@ func Default() Config {
 		EnableCodex:       true,
 		CodexSessionsDir:  filepath.Join(home, ".codex", "sessions"),
 		CodexMaxScanFiles: 20,
+
+		EnableClaudeCode:       true,
+		ClaudeProjectsDir:      filepath.Join(home, ".claude", "projects"),
+		ClaudeCodeMaxScanFiles: 30,
+
+		EnableDeepSeek:   true,
+		DeepSeekEndpoint: "https://api.deepseek.com/user/balance",
 	}
 }
 
-// Dir returns %APPDATA%\agent-quota-tray (or fallback under user home).
+// Dir returns the OS-standard config directory for agent-quota.
 func Dir() string {
-	if appData := os.Getenv("APPDATA"); appData != "" {
-		return filepath.Join(appData, AppName)
+	switch runtime.GOOS {
+	case "windows":
+		if appData := os.Getenv("APPDATA"); appData != "" {
+			return filepath.Join(appData, AppName)
+		}
+	case "darwin":
+		if home, err := os.UserHomeDir(); err == nil {
+			return filepath.Join(home, "Library", "Application Support", AppName)
+		}
+	default:
+		if xdg := os.Getenv("XDG_CONFIG_HOME"); xdg != "" {
+			return filepath.Join(xdg, AppName)
+		}
+		if home, err := os.UserHomeDir(); err == nil {
+			return filepath.Join(home, ".config", AppName)
+		}
 	}
 	home, _ := os.UserHomeDir()
 	return filepath.Join(home, "."+AppName)
@@ -79,7 +122,7 @@ func Load() (Config, error) {
 	return cfg, nil
 }
 
-// Save writes cfg to %APPDATA%\agent-quota-tray\config.json.
+// Save writes cfg to config.json.
 func Save(cfg Config) error {
 	cfg.normalize()
 	if err := os.MkdirAll(Dir(), 0o755); err != nil {
@@ -120,5 +163,14 @@ func (c *Config) normalize() {
 	}
 	if c.CodexMaxScanFiles <= 0 {
 		c.CodexMaxScanFiles = def.CodexMaxScanFiles
+	}
+	if c.ClaudeProjectsDir == "" {
+		c.ClaudeProjectsDir = def.ClaudeProjectsDir
+	}
+	if c.ClaudeCodeMaxScanFiles <= 0 {
+		c.ClaudeCodeMaxScanFiles = def.ClaudeCodeMaxScanFiles
+	}
+	if c.DeepSeekEndpoint == "" {
+		c.DeepSeekEndpoint = def.DeepSeekEndpoint
 	}
 }

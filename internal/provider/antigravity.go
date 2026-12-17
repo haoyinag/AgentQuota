@@ -7,13 +7,10 @@ import (
 	"fmt"
 	"os/exec"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/haoyinag/TokenUsage/internal/model"
 )
-
-const createNoWindow = 0x08000000
 
 // AntigravityProvider fetches quota via `agy usage --json`.
 type AntigravityProvider struct {
@@ -46,6 +43,14 @@ func NewAntigravity(command string, timeout time.Duration, retries int) *Antigra
 func (p *AntigravityProvider) ID() string       { return "antigravity" }
 func (p *AntigravityProvider) Name() string     { return "Google Antigravity" }
 func (p *AntigravityProvider) Kind() SourceKind { return SourceRemote }
+
+func (p *AntigravityProvider) Available() bool {
+	if p.ExecFunc != nil {
+		return true
+	}
+	_, err := exec.LookPath(p.Command)
+	return err == nil
+}
 
 func (p *AntigravityProvider) Fetch(ctx context.Context) (model.Snapshot, error) {
 	now := time.Now
@@ -93,10 +98,7 @@ func (p *AntigravityProvider) run(ctx context.Context) ([]byte, error) {
 		return p.ExecFunc(ctx, p.Command, "usage", "--json")
 	}
 	cmd := exec.CommandContext(ctx, p.Command, "usage", "--json")
-	cmd.SysProcAttr = &syscall.SysProcAttr{
-		HideWindow:    true,
-		CreationFlags: createNoWindow,
-	}
+	hideCmdWindow(cmd)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr

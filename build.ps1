@@ -12,5 +12,5 @@ if (-not (Get-Command go -ErrorAction SilentlyContinue)) {
 
 New-Item -ItemType Directory -Force -Path "dist" | Out-Null
 & $goBin test ./...
-& $goBin build -ldflags "-H=windowsgui -s -w" -o "dist\agent-quota-tray.exe" ".\cmd\agent-quota-tray"
-Write-Host "Built dist\agent-quota-tray.exe successfully."
+& $goBin build -ldflags "-H=windowsgui -s -w" -o "dist\agent-quota.exe" ".\cmd\agent-quota"
+Write-Host "Built dist\agent-quota.exe successfully."

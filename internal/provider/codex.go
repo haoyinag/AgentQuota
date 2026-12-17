@@ -38,6 +38,14 @@ func (p *CodexProvider) ID() string       { return "codex" }
 func (p *CodexProvider) Name() string     { return "VS Code Codex" }
 func (p *CodexProvider) Kind() SourceKind { return SourceLocal }
 
+func (p *CodexProvider) Available() bool {
+	if p.SessionsDir == "" {
+		return false
+	}
+	info, err := os.Stat(p.SessionsDir)
+	return err == nil && info.IsDir()
+}
+
 type fileEntry struct {
 	path    string
 	modTime time.Time

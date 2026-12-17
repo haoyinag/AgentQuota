@@ -17,30 +17,37 @@ type Scheduler struct {
 	providers      []provider.Provider
 	localInterval  time.Duration
 	remoteInterval time.Duration
+	cachePath      string
 	onUpdate       OnUpdateFunc
 
-	mu         sync.RWMutex
-	snapshots  map[string]model.Snapshot
-	inFlight   map[string]bool
-	order      []string
-	cancel     context.CancelFunc
-	wg         sync.WaitGroup
+	mu        sync.RWMutex
+	snapshots map[string]model.Snapshot
+	inFlight  map[string]bool
+	order     []string
+	cancel    context.CancelFunc
+	wg        sync.WaitGroup
 }
 
-func New(providers []provider.Provider, localInterval, remoteInterval time.Duration, onUpdate OnUpdateFunc) *Scheduler {
+func New(providers []provider.Provider, localInterval, remoteInterval time.Duration, cachePath string, onUpdate OnUpdateFunc) *Scheduler {
+	cached := loadCache(cachePath)
 	order := make([]string, 0, len(providers))
 	snaps := make(map[string]model.Snapshot, len(providers))
 	for _, p := range providers {
 		order = append(order, p.ID())
-		snaps[p.ID()] = model.Snapshot{
-			ProviderID:   p.ID(),
-			ProviderName: p.Name(),
+		if c, ok := cached[p.ID()]; ok {
+			snaps[p.ID()] = c
+		} else {
+			snaps[p.ID()] = model.Snapshot{
+				ProviderID:   p.ID(),
+				ProviderName: p.Name(),
+			}
 		}
 	}
 	return &Scheduler{
 		providers:      providers,
 		localInterval:  localInterval,
 		remoteInterval: remoteInterval,
+		cachePath:      cachePath,
 		onUpdate:       onUpdate,
 		snapshots:      snaps,
 		inFlight:       make(map[string]bool),
@@ -52,6 +59,11 @@ func New(providers []provider.Provider, localInterval, remoteInterval time.Durat
 func (s *Scheduler) Start(parent context.Context) {
 	ctx, cancel := context.WithCancel(parent)
 	s.cancel = cancel
+
+	// Emit cached / loading placeholders immediately so UI shows all active providers at t=0.
+	if s.onUpdate != nil {
+		s.onUpdate(s.Snapshots())
+	}
 
 	// Initial fetch: local immediately, remote asynchronously.
 	s.RefreshAll(ctx)
@@ -163,8 +175,12 @@ func (s *Scheduler) triggerFetch(ctx context.Context, p provider.Provider) {
 		}
 		s.mu.Unlock()
 
+		snaps := s.Snapshots()
+		if err == nil && s.cachePath != "" {
+			saveCache(s.cachePath, snaps)
+		}
 		if s.onUpdate != nil {
-			s.onUpdate(s.Snapshots())
+			s.onUpdate(snaps)
 		}
 	}()
 }

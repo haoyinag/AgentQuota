@@ -5,12 +5,23 @@ import (
 	"time"
 )
 
-// WindowType identifies the quota rolling window.
+// WindowType identifies the quota rolling window or metric kind.
 type WindowType string
 
 const (
-	Window5H     WindowType = "5h"
-	WindowWeekly WindowType = "weekly"
+	Window5H      WindowType = "5h"
+	WindowWeekly  WindowType = "weekly"
+	WindowBalance WindowType = "balance"
+	WindowTokens  WindowType = "tokens"
+)
+
+// MetricKind distinguishes percentage quotas from currency balances and raw token counts.
+type MetricKind string
+
+const (
+	MetricPercent  MetricKind = "percent"  // Default: RemainingPercent (0..100)
+	MetricCurrency MetricKind = "currency" // Balance + Currency (e.g. CNY, USD)
+	MetricTokens   MetricKind = "tokens"   // TokenCount (e.g. local Claude Code usage)
 )
 
 // Status represents the health/quota level for tray icon coloring.
@@ -20,17 +31,30 @@ const (
 	StatusUnknown Status = iota // Gray: no valid data or error
 	StatusOK                    // Green: >= warn threshold (default 50%)
 	StatusWarn                  // Yellow: >= crit threshold and < warn threshold (default 20%..49%)
-	StatusCrit                  // Red: < crit threshold (default <20%)
+	StatusCrit                  // Red: < crit threshold (default <20%) or zero balance
 )
 
-// Bucket represents a single quota window (e.g., 5h or weekly).
+// Bucket represents a single quota window, currency balance, or token counter.
 type Bucket struct {
 	Window           WindowType `json:"window"`
-	RemainingPercent float64    `json:"remaining_percent"` // 0..100
+	Kind             MetricKind `json:"kind,omitempty"`
+	Label            string     `json:"label,omitempty"`
+	RemainingPercent float64    `json:"remaining_percent,omitempty"` // 0..100 when Kind == "" or MetricPercent
+	Balance          float64    `json:"balance,omitempty"`           // Used when Kind == MetricCurrency
+	Currency         string     `json:"currency,omitempty"`          // e.g. "CNY", "USD"
+	TokenCount       int64      `json:"token_count,omitempty"`       // Used when Kind == MetricTokens
 	ResetAt          *time.Time `json:"reset_at,omitempty"`
 }
 
-// Group represents a logical model group inside a provider (e.g., "AGY Gem", "AGY 3P", "Codex").
+// EffectiveKind returns MetricPercent when Kind is empty.
+func (b Bucket) EffectiveKind() MetricKind {
+	if b.Kind == "" {
+		return MetricPercent
+	}
+	return b.Kind
+}
+
+// Group represents a logical model group inside a provider (e.g., "AGY Gem", "Codex", "DeepSeek").
 type Group struct {
 	ID          string   `json:"id"`
 	Name        string   `json:"name"`       // Full display name
@@ -49,14 +73,17 @@ type Snapshot struct {
 	Stale        bool      `json:"stale"` // True if serving cached data after a fetch error
 }
 
-// MinRemaining returns the lowest remaining percentage across all valid snapshots.
-// Returns (0, false) if no bucket data is available.
+// MinRemaining returns the lowest remaining percentage across all percentage buckets.
+// Returns (0, false) if no percentage bucket data is available.
 func MinRemaining(snapshots []Snapshot) (float64, bool) {
 	minVal := math.MaxFloat64
 	found := false
 	for _, s := range snapshots {
 		for _, g := range s.Groups {
 			for _, b := range g.Buckets {
+				if b.EffectiveKind() != MetricPercent {
+					continue
+				}
 				if b.RemainingPercent < minVal {
 					minVal = b.RemainingPercent
 					found = true
@@ -72,8 +99,24 @@ func MinRemaining(snapshots []Snapshot) (float64, bool) {
 
 // ComputeStatus maps snapshots to a tray icon Status using warn/crit thresholds.
 func ComputeStatus(snapshots []Snapshot, warnThreshold, critThreshold float64) Status {
+	// If any currency balance is depleted (<= 0), treat as critical.
+	hasAnyMetric := false
+	for _, s := range snapshots {
+		for _, g := range s.Groups {
+			for _, b := range g.Buckets {
+				hasAnyMetric = true
+				if b.EffectiveKind() == MetricCurrency && b.Balance <= 0 {
+					return StatusCrit
+				}
+			}
+		}
+	}
+
 	minVal, ok := MinRemaining(snapshots)
 	if !ok {
+		if hasAnyMetric {
+			return StatusOK
+		}
 		return StatusUnknown
 	}
 	if minVal < critThreshold {

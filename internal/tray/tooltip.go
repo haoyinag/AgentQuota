@@ -58,14 +58,25 @@ func formatGroupLine(g model.Group, stale bool) string {
 	}
 	var parts []string
 	for _, b := range g.Buckets {
-		pct := int(math.Round(b.RemainingPercent))
-		switch b.Window {
-		case model.Window5H:
-			parts = append(parts, fmt.Sprintf("%d%%(5h)", pct))
-		case model.WindowWeekly:
-			parts = append(parts, fmt.Sprintf("%d%%(w)", pct))
+		switch b.EffectiveKind() {
+		case model.MetricCurrency:
+			parts = append(parts, formatCurrency(b.Currency, b.Balance))
+		case model.MetricTokens:
+			lbl := string(b.Window)
+			if b.Label != "" {
+				lbl = b.Label
+			}
+			parts = append(parts, fmt.Sprintf("%s(%s)", formatTokenCount(b.TokenCount), lbl))
 		default:
-			parts = append(parts, fmt.Sprintf("%d%%(%s)", pct, b.Window))
+			pct := int(math.Round(b.RemainingPercent))
+			switch b.Window {
+			case model.Window5H:
+				parts = append(parts, fmt.Sprintf("%d%%(5h)", pct))
+			case model.WindowWeekly:
+				parts = append(parts, fmt.Sprintf("%d%%(w)", pct))
+			default:
+				parts = append(parts, fmt.Sprintf("%d%%(%s)", pct, b.Window))
+			}
 		}
 	}
 	suffix := ""
@@ -94,6 +105,31 @@ func shortProviderLabel(s model.Snapshot) string {
 
 func utf16Len(s string) int {
 	return len(utf16.Encode([]rune(s)))
+}
+
+func formatCurrency(currency string, amount float64) string {
+	switch strings.ToUpper(currency) {
+	case "CNY", "RMB":
+		return fmt.Sprintf("¥%.2f", amount)
+	case "USD":
+		return fmt.Sprintf("$%.2f", amount)
+	default:
+		if currency == "" {
+			return fmt.Sprintf("%.2f", amount)
+		}
+		return fmt.Sprintf("%.2f %s", amount, currency)
+	}
+}
+
+func formatTokenCount(n int64) string {
+	switch {
+	case n >= 1_000_000:
+		return fmt.Sprintf("%.1fM tok", float64(n)/1_000_000.0)
+	case n >= 1_000:
+		return fmt.Sprintf("%.1fK tok", float64(n)/1_000.0)
+	default:
+		return fmt.Sprintf("%d tok", n)
+	}
 }
 
 func truncateUTF16(s string, maxUnits int) string {

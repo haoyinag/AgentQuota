@@ -376,6 +376,10 @@ func (p *DetailPopup) calcHeight() int32 {
 		if s.Err != "" {
 			errCount++
 		}
+		if len(s.Groups) == 0 && s.Err == "" {
+			h += 24
+			continue
+		}
 		for _, g := range s.Groups {
 			groupCount++
 			h += 24 + int32(len(g.Buckets))*24 + 10
@@ -488,10 +492,18 @@ func (p *DetailPopup) paint(hwnd uintptr) {
 	procDeleteObject.Call(divBrush)
 
 	y := int32(52)
-	hasGroups := false
+	hasRows := false
 	for _, s := range snaps {
+		if len(s.Groups) == 0 && s.Err == "" {
+			hasRows = true
+			procSelectObject.Call(hdc, fontSmall)
+			procSetTextColor.Call(hdc, rgb(161, 161, 170))
+			drawText(hdc, s.ProviderName+" · 正在拉取...", rect{16, y, w - 16, y + 20}, dtLeft|dtSingleLine|dtVCenter|dtEndEllipsis)
+			y += 24
+			continue
+		}
 		for _, g := range s.Groups {
-			hasGroups = true
+			hasRows = true
 			procSelectObject.Call(hdc, fontGroup)
 			procSetTextColor.Call(hdc, rgb(228, 228, 231))
 			title := formatGroupHeading(s, g)
@@ -509,7 +521,7 @@ func (p *DetailPopup) paint(hwnd uintptr) {
 		}
 	}
 
-	if !hasGroups {
+	if !hasRows {
 		procSelectObject.Call(hdc, fontBody)
 		procSetTextColor.Call(hdc, rgb(161, 161, 170))
 		drawText(hdc, "正在拉取配额数据...", rect{16, y, w - 16, y + 24}, dtLeft|dtSingleLine|dtVCenter)
@@ -545,14 +557,36 @@ func formatGroupHeading(s model.Snapshot, g model.Group) string {
 }
 
 func (p *DetailPopup) drawBucketRow(hdc, fontBody, fontSmall uintptr, b model.Bucket, y, w int32, warnPct, critPct float64) {
-	label := string(b.Window)
-	if b.Window == model.WindowWeekly {
-		label = "周"
+	label := b.Label
+	if label == "" {
+		label = string(b.Window)
+		if b.Window == model.WindowWeekly {
+			label = "周"
+		} else if b.Window == model.WindowBalance {
+			label = "余额"
+		}
 	}
 
 	procSelectObject.Call(hdc, fontBody)
 	procSetTextColor.Call(hdc, rgb(161, 161, 170))
-	drawText(hdc, label, rect{16, y, 48, y + 20}, dtLeft|dtSingleLine|dtVCenter)
+	drawText(hdc, label, rect{16, y, 58, y + 20}, dtLeft|dtSingleLine|dtVCenter)
+
+	switch b.EffectiveKind() {
+	case model.MetricCurrency:
+		valColor := rgb(34, 197, 94)
+		if b.Balance <= 0 {
+			valColor = rgb(239, 68, 68)
+		}
+		procSelectObject.Call(hdc, fontBody)
+		procSetTextColor.Call(hdc, valColor)
+		drawText(hdc, formatCurrency(b.Currency, b.Balance), rect{64, y, w - 16, y + 20}, dtRight|dtSingleLine|dtVCenter)
+		return
+	case model.MetricTokens:
+		procSelectObject.Call(hdc, fontBody)
+		procSetTextColor.Call(hdc, rgb(244, 244, 245))
+		drawText(hdc, formatTokenCount(b.TokenCount), rect{64, y, w - 16, y + 20}, dtRight|dtSingleLine|dtVCenter)
+		return
+	}
 
 	barLeft := int32(52)
 	barRight := w - 140
