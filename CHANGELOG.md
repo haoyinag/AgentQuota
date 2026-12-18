@@ -5,6 +5,20 @@ All notable changes to `agent-quota` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-12-18
+
+### Added
+- Reusable preset balance engine (`HTTPBalanceProvider`) and 4 new mainstream providers:
+  - **OpenRouter** (`GET /api/v1/credits`, `OPENROUTER_API_KEY`)
+  - **Moonshot / Kimi** (`GET /v1/users/me/balance`, `MOONSHOT_API_KEY`)
+  - **SiliconFlow** (`GET /v1/user/info`, `SILICONFLOW_API_KEY`)
+  - **One-API / New-API** compatible gateways (`/v1/dashboard/billing/*`, `ONEAPI_BASE_URL` + `ONEAPI_API_KEY`)
+- Cross-platform single-instance protection (Windows `CreateMutexW` + macOS/Linux kernel `flock`).
+
+### Fixed
+- Hover popup now avoids covering the tray icon when opened from the Windows overflow flyout.
+- Right-click context menu now hides the hover popup and suppresses hover re-triggers while open; "查看详情" reliably pins the popup.
+
 ## [0.1.0] - 2026-12-17
 
 ### Added

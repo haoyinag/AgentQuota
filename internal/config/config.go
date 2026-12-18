@@ -45,6 +45,23 @@ type Config struct {
 	DeepSeekAPIKey   string `json:"deepseek_api_key,omitempty"`
 	DeepSeekEndpoint string `json:"deepseek_endpoint,omitempty"`
 
+	EnableOpenRouter   bool   `json:"enable_openrouter"`
+	OpenRouterAPIKey   string `json:"openrouter_api_key,omitempty"`
+	OpenRouterEndpoint string `json:"openrouter_endpoint,omitempty"`
+
+	EnableMoonshot   bool   `json:"enable_moonshot"`
+	MoonshotAPIKey   string `json:"moonshot_api_key,omitempty"`
+	MoonshotEndpoint string `json:"moonshot_endpoint,omitempty"`
+
+	EnableSiliconFlow   bool   `json:"enable_siliconflow"`
+	SiliconFlowAPIKey   string `json:"siliconflow_api_key,omitempty"`
+	SiliconFlowEndpoint string `json:"siliconflow_endpoint,omitempty"`
+
+	EnableOneAPI   bool   `json:"enable_oneapi"`
+	OneAPIBaseURL  string `json:"oneapi_base_url,omitempty"`
+	OneAPIKey      string `json:"oneapi_api_key,omitempty"`
+	OneAPICurrency string `json:"oneapi_currency,omitempty"`
+
 	CustomProviders []CustomProviderConfig `json:"custom_providers,omitempty"`
 }
 
@@ -72,6 +89,18 @@ func Default() Config {
 
 		EnableDeepSeek:   true,
 		DeepSeekEndpoint: "https://api.deepseek.com/user/balance",
+
+		EnableOpenRouter:   true,
+		OpenRouterEndpoint: "https://openrouter.ai/api/v1/credits",
+
+		EnableMoonshot:   true,
+		MoonshotEndpoint: "https://api.moonshot.cn/v1/users/me/balance",
+
+		EnableSiliconFlow:   true,
+		SiliconFlowEndpoint: "https://api.siliconflow.cn/v1/user/info",
+
+		EnableOneAPI:   true,
+		OneAPICurrency: "USD",
 	}
 }
 

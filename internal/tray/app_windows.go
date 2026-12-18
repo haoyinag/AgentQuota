@@ -40,6 +40,16 @@ func NewApp(ctx context.Context, cfg config.Config, sched *scheduler.Scheduler) 
 				a.popup.Toggle()
 			}
 		},
+		onShowDetails: func() {
+			if a.popup != nil {
+				a.popup.ShowPinned()
+			}
+		},
+		onBeforeMenu: func() {
+			if a.popup != nil {
+				a.popup.Hide()
+			}
+		},
 		onRefresh: func() {
 			a.sched.RefreshAll(a.ctx)
 		},

@@ -13,6 +13,9 @@ import (
 )
 
 func main() {
+	if !tray.AcquireSingleInstance() {
+		return
+	}
 	cfg, _ := config.Load()
 
 	var candidates []provider.Provider
@@ -39,6 +42,31 @@ func main() {
 		candidates = append(candidates, provider.NewDeepSeek(
 			cfg.DeepSeekAPIKey,
 			cfg.DeepSeekEndpoint,
+		))
+	}
+	if cfg.EnableOpenRouter {
+		candidates = append(candidates, provider.NewOpenRouter(
+			cfg.OpenRouterAPIKey,
+			cfg.OpenRouterEndpoint,
+		))
+	}
+	if cfg.EnableMoonshot {
+		candidates = append(candidates, provider.NewMoonshot(
+			cfg.MoonshotAPIKey,
+			cfg.MoonshotEndpoint,
+		))
+	}
+	if cfg.EnableSiliconFlow {
+		candidates = append(candidates, provider.NewSiliconFlow(
+			cfg.SiliconFlowAPIKey,
+			cfg.SiliconFlowEndpoint,
+		))
+	}
+	if cfg.EnableOneAPI {
+		candidates = append(candidates, provider.NewOneAPI(
+			cfg.OneAPIBaseURL,
+			cfg.OneAPIKey,
+			cfg.OneAPICurrency,
 		))
 	}
 	for _, customCfg := range cfg.CustomProviders {

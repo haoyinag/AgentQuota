@@ -12,6 +12,7 @@ const (
 	Window5H      WindowType = "5h"
 	WindowWeekly  WindowType = "weekly"
 	WindowBalance WindowType = "balance"
+	WindowUsed    WindowType = "used"
 	WindowTokens  WindowType = "tokens"
 )
 
@@ -105,7 +106,7 @@ func ComputeStatus(snapshots []Snapshot, warnThreshold, critThreshold float64) S
 		for _, g := range s.Groups {
 			for _, b := range g.Buckets {
 				hasAnyMetric = true
-				if b.EffectiveKind() == MetricCurrency && b.Balance <= 0 {
+				if b.EffectiveKind() == MetricCurrency && b.Window == WindowBalance && b.Balance <= 0 {
 					return StatusCrit
 				}
 			}

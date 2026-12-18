@@ -74,6 +74,8 @@ type WinTray struct {
 	onExit          func()
 	onHover         func(x, y int32)
 	onLeftClick     func()
+	onShowDetails   func()
+	onBeforeMenu    func()
 	onRefresh       func()
 	onToggleAuto    func()
 	onOpenConfigDir func()
@@ -84,6 +86,7 @@ type WinTray struct {
 	hIcon          uintptr
 	pendingIcon    []byte
 	taskbarCreated uint32
+	menuOpen       bool
 }
 
 var (
@@ -250,6 +253,12 @@ func (t *WinTray) removeIcon() {
 }
 
 func (t *WinTray) showContextMenu(hwnd uintptr) {
+	t.menuOpen = true
+	defer func() { t.menuOpen = false }()
+
+	if t.onBeforeMenu != nil {
+		t.onBeforeMenu()
+	}
 	hMenu, _, _ := procCreatePopupMenu.Call()
 	if hMenu == 0 {
 		return
@@ -286,8 +295,8 @@ func (t *WinTray) showContextMenu(hwnd uintptr) {
 
 	switch cmd {
 	case cmdDetails:
-		if t.onLeftClick != nil {
-			t.onLeftClick()
+		if t.onShowDetails != nil {
+			t.onShowDetails()
 		}
 	case cmdRefresh:
 		if t.onRefresh != nil {
@@ -336,7 +345,7 @@ func winTrayWndProc(hwnd uintptr, message uint32, wParam, lParam uintptr) uintpt
 	case wmTrayCallback:
 		switch lParam {
 		case wmMouseMove:
-			if t.onHover != nil {
+			if !t.menuOpen && t.onHover != nil {
 				var pt point
 				procGetCursorPos.Call(uintptr(unsafe.Pointer(&pt)))
 				t.onHover(pt.X, pt.Y)

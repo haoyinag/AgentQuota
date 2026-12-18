@@ -93,19 +93,29 @@ func (p *DeepSeekProvider) Fetch(ctx context.Context) (model.Snapshot, error) {
 		return model.Snapshot{ProviderID: p.ID(), ProviderName: p.Name(), FetchedAt: now, Err: err.Error()}, err
 	}
 
-	buckets := make([]model.Bucket, 0, len(parsed.BalanceInfos))
+	buckets := make([]model.Bucket, 0, len(parsed.BalanceInfos)*2)
 	for _, info := range parsed.BalanceInfos {
 		bal, err := strconv.ParseFloat(strings.TrimSpace(info.TotalBalance), 64)
 		if err != nil {
 			continue
 		}
+		cur := strings.ToUpper(strings.TrimSpace(info.Currency))
 		buckets = append(buckets, model.Bucket{
 			Window:   model.WindowBalance,
 			Kind:     model.MetricCurrency,
 			Label:    "余额",
 			Balance:  bal,
-			Currency: strings.ToUpper(strings.TrimSpace(info.Currency)),
+			Currency: cur,
 		})
+		if granted, err := strconv.ParseFloat(strings.TrimSpace(info.GrantedBalance), 64); err == nil && granted > 0 {
+			buckets = append(buckets, model.Bucket{
+				Window:   model.WindowUsed,
+				Kind:     model.MetricCurrency,
+				Label:    "赠金",
+				Balance:  granted,
+				Currency: cur,
+			})
+		}
 	}
 	if len(buckets) == 0 {
 		err := fmt.Errorf("deepseek balance_infos is empty")

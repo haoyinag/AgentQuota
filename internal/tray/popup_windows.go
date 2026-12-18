@@ -72,6 +72,7 @@ const (
 	wmUserQuit       = 0x0400 + 3
 	wmUserHoverShow  = 0x0400 + 4
 	wmUserHide       = 0x0400 + 5
+	wmUserShowPinned = 0x0400 + 6
 	vkEscape         = 0x1B
 	idcArrow         = 32512
 	spiGetWorkArea   = 0x0030
@@ -187,8 +188,15 @@ func (p *DetailPopup) Toggle() {
 	}
 }
 
+func (p *DetailPopup) ShowPinned() {
+	if p.hwnd != 0 {
+		procPostMessageW.Call(p.hwnd, wmUserShowPinned, 0, 0)
+	}
+}
+
 func (p *DetailPopup) Hide() {
 	if p.hwnd != 0 {
+		procShowWindow.Call(p.hwnd, swHide)
 		procPostMessageW.Call(p.hwnd, wmUserHide, 0, 0)
 	}
 }
@@ -282,6 +290,12 @@ func popupWndProc(hwnd uintptr, message uint32, wParam, lParam uintptr) uintptr 
 			p.mu.Unlock()
 			p.repositionAndShow(true)
 		}
+		return 0
+	case wmUserShowPinned:
+		p.mu.Lock()
+		p.pinned = true
+		p.mu.Unlock()
+		p.repositionAndShow(true)
 		return 0
 	case wmUserHide:
 		p.hideNow(hwnd)
@@ -410,13 +424,31 @@ func (p *DetailPopup) repositionAndShow(activate bool) {
 
 	var wa rect
 	procSystemParametersW.Call(spiGetWorkArea, 0, uintptr(unsafe.Pointer(&wa)), 0)
+
+	p.mu.RLock()
+	anchor := p.hoverAnchor
+	p.mu.RUnlock()
+
 	x := wa.Right - width - 12
 	y := wa.Bottom - height - 12
-	if x < 0 {
-		x = 12
+
+	// If triggered from the tray overflow flyout (above the taskbar), position the popup
+	// above the hovered icon so it never covers the tray icon or overflow panel.
+	if anchor.Y > 0 && anchor.Y < wa.Bottom {
+		aboveY := anchor.Y - height - 28
+		if aboveY >= wa.Top+12 {
+			y = aboveY
+		} else {
+			// Fallback to the left of the overflow icon if not enough space above.
+			x = anchor.X - width - 28
+		}
 	}
-	if y < 0 {
-		y = 12
+
+	if x < wa.Left+12 {
+		x = wa.Left + 12
+	}
+	if y < wa.Top+12 {
+		y = wa.Top + 12
 	}
 
 	const swpNoActivate = 0x0010
@@ -581,7 +613,9 @@ func (p *DetailPopup) drawBucketRow(hdc, fontBody, fontSmall uintptr, b model.Bu
 	switch b.EffectiveKind() {
 	case model.MetricCurrency:
 		valColor := rgb(34, 197, 94)
-		if b.Balance <= 0 {
+		if b.Window != model.WindowBalance {
+			valColor = rgb(212, 212, 216)
+		} else if b.Balance <= 0 {
 			valColor = rgb(239, 68, 68)
 		}
 		procSelectObject.Call(hdc, fontBody)
