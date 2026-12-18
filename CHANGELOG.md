@@ -14,10 +14,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **SiliconFlow** (`GET /v1/user/info`, `SILICONFLOW_API_KEY`)
   - **One-API / New-API** compatible gateways (`/v1/dashboard/billing/*`, `ONEAPI_BASE_URL` + `ONEAPI_API_KEY`)
 - Cross-platform single-instance protection (Windows `CreateMutexW` + macOS/Linux kernel `flock`).
+- Clickable `?` (models/plan info) and `!` (full error details) header buttons in the Windows hover popup with in-place view switching.
 
 ### Fixed
 - Hover popup now avoids covering the tray icon when opened from the Windows overflow flyout.
 - Right-click context menu now hides the hover popup and suppresses hover re-triggers while open; "查看详情" reliably pins the popup.
+- Automatically strip UTF-8 BOM when loading `config.json` on Windows, deduplicate provider IDs in scheduler, and unify DeepSeek group heading.
 
 ## [0.1.0] - 2026-12-17
 

@@ -42,7 +42,7 @@ if ($remoteTag) {
 }
 
 $status = git status --porcelain
-$headTag = (git describe --exact-match --tags HEAD 2>$null)
+$headTag = (git tag --points-at HEAD)
 if (-not $status -and $headTag) {
     throw "Release aborted: working tree is clean and HEAD is already tagged as '$headTag'. Nothing new to release."
 }

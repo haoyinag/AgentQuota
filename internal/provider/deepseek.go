@@ -128,7 +128,7 @@ func (p *DeepSeekProvider) Fetch(ctx context.Context) (model.Snapshot, error) {
 		Groups: []model.Group{
 			{
 				ID:        "deepseek",
-				Name:      "DeepSeek API",
+				Name:      "DeepSeek",
 				ShortName: "DeepSeek",
 				Buckets:   buckets,
 			},

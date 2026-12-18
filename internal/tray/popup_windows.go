@@ -28,6 +28,7 @@ var (
 	procGetCursorPos      = user32.NewProc("GetCursorPos")
 	procLoadCursorW       = user32.NewProc("LoadCursorW")
 	procSetCursor         = user32.NewProc("SetCursor")
+	procScreenToClient    = user32.NewProc("ScreenToClient")
 	procGetMessageW       = user32.NewProc("GetMessageW")
 	procTranslateMessage  = user32.NewProc("TranslateMessage")
 	procDispatchMessageW  = user32.NewProc("DispatchMessageW")
@@ -65,6 +66,7 @@ const (
 	wmPaint          = 0x000F
 	wmActivate       = 0x0006
 	wmKeyDown        = 0x0100
+	wmLButtonDown    = 0x0201
 	wmSetCursor      = 0x0020
 	wmTimer          = 0x0113
 	wmUserToggle     = 0x0400 + 1
@@ -75,16 +77,27 @@ const (
 	wmUserShowPinned = 0x0400 + 6
 	vkEscape         = 0x1B
 	idcArrow         = 32512
+	idcHand          = 32649
 	spiGetWorkArea   = 0x0030
 	transparentBk    = 1
 	dtLeft           = 0x00000000
+	dtCenter         = 0x00000001
 	dtRight          = 0x00000002
+	dtWordBreak      = 0x00000010
 	dtSingleLine     = 0x00000020
 	dtVCenter        = 0x00000004
 	dtEndEllipsis    = 0x00008000
 	dtNoPrefix       = 0x00000800
 	psSolid          = 0
 	timerHoverCheck  = 1
+)
+
+type popupPanel int
+
+const (
+	panelNone popupPanel = iota
+	panelInfo
+	panelError
 )
 
 type rect struct {
@@ -139,9 +152,11 @@ type DetailPopup struct {
 	hoverAnchor point
 	lastHoverAt time.Time
 	pinned      bool
+	activePanel popupPanel
 
 	hwnd        uintptr
 	arrowCursor uintptr
+	handCursor  uintptr
 	ready       chan struct{}
 }
 
@@ -214,7 +229,9 @@ func (p *DetailPopup) runMessageLoop() {
 	className, _ := syscall.UTF16PtrFromString("AgentQuotaTrayDetailPopup")
 	title, _ := syscall.UTF16PtrFromString("Agent Quota Details")
 	arrow, _, _ := procLoadCursorW.Call(0, idcArrow)
+	hand, _, _ := procLoadCursorW.Call(0, idcHand)
 	p.arrowCursor = arrow
+	p.handCursor = hand
 
 	wc := wndClassEx{
 		CbSize:        uint32(unsafe.Sizeof(wndClassEx{})),
@@ -266,9 +283,31 @@ func popupWndProc(hwnd uintptr, message uint32, wParam, lParam uintptr) uintptr 
 
 	switch message {
 	case wmSetCursor:
+		var pt point
+		procGetCursorPos.Call(uintptr(unsafe.Pointer(&pt)))
+		procScreenToClient.Call(hwnd, uintptr(unsafe.Pointer(&pt)))
+		if p.hitTestHeaderButton(pt.X, pt.Y) != panelNone && p.handCursor != 0 {
+			procSetCursor.Call(p.handCursor)
+			return 1
+		}
 		if p.arrowCursor != 0 {
 			procSetCursor.Call(p.arrowCursor)
 			return 1
+		}
+	case wmLButtonDown:
+		x := int32(int16(lParam & 0xFFFF))
+		y := int32(int16((lParam >> 16) & 0xFFFF))
+		if target := p.hitTestHeaderButton(x, y); target != panelNone {
+			p.mu.Lock()
+			if p.activePanel == target {
+				p.activePanel = panelNone
+			} else {
+				p.activePanel = target
+			}
+			p.mu.Unlock()
+			p.repositionAndShow(false)
+			procInvalidateRect.Call(hwnd, 0, 1)
+			return 0
 		}
 	case wmUserHoverShow:
 		vis, _, _ := procIsWindowVisible.Call(hwnd)
@@ -341,6 +380,7 @@ func (p *DetailPopup) hideNow(hwnd uintptr) {
 	procShowWindow.Call(hwnd, swHide)
 	p.mu.Lock()
 	p.pinned = false
+	p.activePanel = panelNone
 	p.mu.Unlock()
 }
 
@@ -380,40 +420,148 @@ func (p *DetailPopup) checkHoverLeave(hwnd uintptr) {
 	p.hideNow(hwnd)
 }
 
+func (p *DetailPopup) helpBtnRect() rect {
+	return rect{124, 15, 142, 33}
+}
+
+func (p *DetailPopup) errBtnRect() rect {
+	return rect{148, 15, 166, 33}
+}
+
+func ptInRect(x, y int32, rc rect) bool {
+	return x >= rc.Left && x <= rc.Right && y >= rc.Top && y <= rc.Bottom
+}
+
+func (p *DetailPopup) hasErrorsLocked() bool {
+	for _, s := range p.snapshots {
+		if s.Err != "" {
+			return true
+		}
+	}
+	return false
+}
+
+func (p *DetailPopup) hitTestHeaderButton(x, y int32) popupPanel {
+	if ptInRect(x, y, p.helpBtnRect()) {
+		return panelInfo
+	}
+	p.mu.RLock()
+	hasErr := p.hasErrorsLocked()
+	p.mu.RUnlock()
+	if hasErr && ptInRect(x, y, p.errBtnRect()) {
+		return panelError
+	}
+	return panelNone
+}
+
+func formatInfoDescription(desc string) string {
+	d := strings.TrimSpace(desc)
+	d = strings.Replace(d, "Models within this group:", "包含模型：", 1)
+	d = strings.Replace(d, "Plan:", "订阅方案：", 1)
+	return d
+}
+
+func (p *DetailPopup) buildInfoLinesLocked() []string {
+	var lines []string
+	for _, s := range p.snapshots {
+		for _, g := range s.Groups {
+			desc := formatInfoDescription(g.Description)
+			if desc == "" {
+				continue
+			}
+			lines = append(lines, formatGroupHeading(s, g)+" · "+desc)
+		}
+	}
+	if len(lines) == 0 {
+		lines = append(lines, "右键托盘图标可立即刷新或打开配置目录，悬停查看实时配额。")
+	}
+	return lines
+}
+
+func (p *DetailPopup) buildErrorLinesLocked() []string {
+	var lines []string
+	for _, s := range p.snapshots {
+		if s.Err != "" {
+			lines = append(lines, fmt.Sprintf("%s: %s", s.ProviderName, s.Err))
+		}
+	}
+	return lines
+}
+
+func estimateWrappedLines(text string, maxChars int) int32 {
+	if maxChars <= 0 {
+		return 1
+	}
+	n := int32(0)
+	for _, r := range text {
+		if r > 127 {
+			n += 2
+		} else {
+			n++
+		}
+	}
+	lines := (n + int32(maxChars) - 1) / int32(maxChars)
+	if lines < 1 {
+		return 1
+	}
+	return lines
+}
+
+func (p *DetailPopup) panelHeightLocked() int32 {
+	var lines []string
+	switch p.activePanel {
+	case panelInfo:
+		lines = p.buildInfoLinesLocked()
+	case panelError:
+		lines = p.buildErrorLinesLocked()
+	default:
+		return 0
+	}
+	if len(lines) == 0 {
+		return 0
+	}
+	h := int32(28) // header + top/bottom padding
+	for _, line := range lines {
+		h += estimateWrappedLines(line, 44)*16 + 4
+	}
+	return h + 10
+}
+
 func (p *DetailPopup) calcHeight() int32 {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
 
-	h := int32(52)
+	listH := int32(52)
 	groupCount := 0
-	errCount := 0
 	for _, s := range p.snapshots {
-		if s.Err != "" {
-			errCount++
-		}
 		if len(s.Groups) == 0 && s.Err == "" {
 			if s.FetchedAt.IsZero() {
-				h += 24
+				listH += 24
 			}
 			continue
 		}
 		for _, g := range s.Groups {
 			groupCount++
-			h += 24 + int32(len(g.Buckets))*24 + 10
+			listH += 24 + int32(len(g.Buckets))*24 + 10
 		}
 	}
 	if groupCount == 0 {
-		h += 36
+		listH += 36
 	}
-	if errCount > 0 {
-		h += int32(errCount)*18 + 8
+	listH += 14
+
+	h := listH
+	if p.activePanel != panelNone {
+		panelH := int32(52) + p.panelHeightLocked() + 14
+		if panelH > h {
+			h = panelH
+		}
 	}
-	h += 14
 	if h < 120 {
 		h = 120
 	}
-	if h > 560 {
-		h = 560
+	if h > 680 {
+		h = 680
 	}
 	return h
 }
@@ -507,11 +655,37 @@ func (p *DetailPopup) paint(hwnd uintptr) {
 	updatedAt := p.updatedAt
 	warnPct := p.warnPct
 	critPct := p.critPct
+	activePanel := p.activePanel
+	hasErr := p.hasErrorsLocked()
+	infoLines := p.buildInfoLinesLocked()
+	errLines := p.buildErrorLinesLocked()
 	p.mu.RUnlock()
 
 	procSelectObject.Call(hdc, fontTitle)
 	procSetTextColor.Call(hdc, rgb(244, 244, 245))
-	drawText(hdc, "Agent Quota", rect{16, 12, w - 110, 36}, dtLeft|dtSingleLine|dtVCenter)
+	drawText(hdc, "Agent Quota", rect{16, 12, 120, 36}, dtLeft|dtSingleLine|dtVCenter)
+
+	// Header "?" info button
+	helpRc := p.helpBtnRect()
+	helpBg := rgb(39, 39, 42)
+	helpFg := rgb(161, 161, 170)
+	if activePanel == panelInfo {
+		helpBg = rgb(37, 99, 235)
+		helpFg = rgb(255, 255, 255)
+	}
+	drawBadgeButton(hdc, fontSmall, "?", helpRc, helpBg, helpFg)
+
+	// Header "!" error button (only shown when errors exist)
+	if hasErr {
+		errRc := p.errBtnRect()
+		errBg := rgb(127, 29, 29)
+		errFg := rgb(252, 165, 165)
+		if activePanel == panelError {
+			errBg = rgb(220, 38, 38)
+			errFg = rgb(255, 255, 255)
+		}
+		drawBadgeButton(hdc, fontSmall, "!", errRc, errBg, errFg)
+	}
 
 	procSelectObject.Call(hdc, fontSmall)
 	procSetTextColor.Call(hdc, rgb(161, 161, 170))
@@ -527,6 +701,14 @@ func (p *DetailPopup) paint(hwnd uintptr) {
 	procDeleteObject.Call(divBrush)
 
 	y := int32(52)
+	if activePanel == panelInfo {
+		drawDetailBox(hdc, fontSmall, "说明（再次点击 ? 返回）", infoLines, y, w, rgb(32, 34, 42), rgb(63, 72, 94), rgb(147, 197, 253), rgb(212, 212, 216))
+		return
+	}
+	if activePanel == panelError {
+		drawDetailBox(hdc, fontSmall, "当前问题（再次点击 ! 返回）", errLines, y, w, rgb(48, 22, 24), rgb(127, 29, 29), rgb(252, 165, 165), rgb(254, 202, 202))
+		return
+	}
 	hasRows := false
 	for _, s := range snaps {
 		if len(s.Groups) == 0 && s.Err == "" {
@@ -562,17 +744,54 @@ func (p *DetailPopup) paint(hwnd uintptr) {
 		procSelectObject.Call(hdc, fontBody)
 		procSetTextColor.Call(hdc, rgb(161, 161, 170))
 		drawText(hdc, "正在拉取配额数据...", rect{16, y, w - 16, y + 24}, dtLeft|dtSingleLine|dtVCenter)
-		y += 28
 	}
+}
 
-	procSelectObject.Call(hdc, fontSmall)
-	procSetTextColor.Call(hdc, rgb(248, 113, 113))
-	for _, s := range snaps {
-		if s.Err != "" {
-			drawText(hdc, fmt.Sprintf("%s: %s", s.ProviderName, s.Err), rect{16, y, w - 16, y + 18}, dtLeft|dtSingleLine|dtVCenter|dtEndEllipsis)
-			y += 18
-		}
+func drawBadgeButton(hdc, font uintptr, label string, rc rect, bgColor, fgColor uintptr) {
+	brush, _, _ := procCreateSolidBrush.Call(bgColor)
+	pen, _, _ := procCreatePen.Call(psSolid, 1, bgColor)
+	oldBrush, _, _ := procSelectObject.Call(hdc, brush)
+	oldPen, _, _ := procSelectObject.Call(hdc, pen)
+	procRoundRect.Call(hdc, uintptr(rc.Left), uintptr(rc.Top), uintptr(rc.Right), uintptr(rc.Bottom), 9, 9)
+	procSelectObject.Call(hdc, oldBrush)
+	procSelectObject.Call(hdc, oldPen)
+	procDeleteObject.Call(brush)
+	procDeleteObject.Call(pen)
+
+	procSelectObject.Call(hdc, font)
+	procSetTextColor.Call(hdc, fgColor)
+	drawText(hdc, label, rc, dtCenter|dtSingleLine|dtVCenter)
+}
+
+func drawDetailBox(hdc, font uintptr, title string, lines []string, y, w int32, bgColor, borderColor, titleColor, textColor uintptr) int32 {
+	boxH := int32(28)
+	for _, line := range lines {
+		boxH += estimateWrappedLines(line, 44)*16 + 4
 	}
+	rc := rect{16, y, w - 16, y + boxH}
+
+	brush, _, _ := procCreateSolidBrush.Call(bgColor)
+	pen, _, _ := procCreatePen.Call(psSolid, 1, borderColor)
+	oldBrush, _, _ := procSelectObject.Call(hdc, brush)
+	oldPen, _, _ := procSelectObject.Call(hdc, pen)
+	procRoundRect.Call(hdc, uintptr(rc.Left), uintptr(rc.Top), uintptr(rc.Right), uintptr(rc.Bottom), 8, 8)
+	procSelectObject.Call(hdc, oldBrush)
+	procSelectObject.Call(hdc, oldPen)
+	procDeleteObject.Call(brush)
+	procDeleteObject.Call(pen)
+
+	procSelectObject.Call(hdc, font)
+	procSetTextColor.Call(hdc, titleColor)
+	drawText(hdc, title, rect{24, y + 6, w - 24, y + 22}, dtLeft|dtSingleLine|dtVCenter)
+
+	procSetTextColor.Call(hdc, textColor)
+	cy := y + 24
+	for _, line := range lines {
+		lh := estimateWrappedLines(line, 44) * 16
+		drawText(hdc, line, rect{24, cy, w - 24, cy + lh + 2}, dtLeft|dtWordBreak)
+		cy += lh + 4
+	}
+	return y + boxH + 10
 }
 
 func formatGroupHeading(s model.Snapshot, g model.Group) string {

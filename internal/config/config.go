@@ -1,6 +1,7 @@
 package config
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"os"
@@ -144,6 +145,8 @@ func Load() (Config, error) {
 		}
 		return cfg, err
 	}
+	// Strip UTF-8 BOM if present (common when edited by Windows Notepad / PowerShell 5.1).
+	data = bytes.TrimPrefix(data, []byte{0xEF, 0xBB, 0xBF})
 	if err := json.Unmarshal(data, &cfg); err != nil {
 		return Default(), err
 	}

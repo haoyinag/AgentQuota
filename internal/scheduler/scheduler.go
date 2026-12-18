@@ -32,7 +32,14 @@ func New(providers []provider.Provider, localInterval, remoteInterval time.Durat
 	cached := loadCache(cachePath)
 	order := make([]string, 0, len(providers))
 	snaps := make(map[string]model.Snapshot, len(providers))
+	deduped := make([]provider.Provider, 0, len(providers))
+	seen := make(map[string]bool, len(providers))
 	for _, p := range providers {
+		if seen[p.ID()] {
+			continue
+		}
+		seen[p.ID()] = true
+		deduped = append(deduped, p)
 		order = append(order, p.ID())
 		if c, ok := cached[p.ID()]; ok {
 			snaps[p.ID()] = c
@@ -44,7 +51,7 @@ func New(providers []provider.Provider, localInterval, remoteInterval time.Durat
 		}
 	}
 	return &Scheduler{
-		providers:      providers,
+		providers:      deduped,
 		localInterval:  localInterval,
 		remoteInterval: remoteInterval,
 		cachePath:      cachePath,
