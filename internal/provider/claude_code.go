@@ -87,6 +87,15 @@ func (p *ClaudeCodeProvider) Fetch(ctx context.Context) (model.Snapshot, error) 
 		tokens7d += t7
 	}
 
+	if tokens7d == 0 {
+		// Hide inactive Claude Code when there has been zero usage in the last 7 days.
+		return model.Snapshot{
+			ProviderID:   p.ID(),
+			ProviderName: p.Name(),
+			FetchedAt:    now,
+		}, nil
+	}
+
 	return model.Snapshot{
 		ProviderID:   p.ID(),
 		ProviderName: p.Name(),

@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  test-and-build:
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test -v ./...
+
+      - name: Build Windows binary
+        if: matrix.os == 'windows-latest'
+        run: go build -ldflags "-H=windowsgui -s -w" -o dist/agent-quota.exe ./cmd/agent-quota
+
+      - name: Cross-compile macOS & Linux
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          GOOS=darwin GOARCH=arm64 go build -ldflags "-s -w" -o dist/agent-quota-darwin-arm64 ./cmd/agent-quota
+          GOOS=linux GOARCH=amd64 go build -ldflags "-s -w" -o dist/agent-quota-linux-amd64 ./cmd/agent-quota

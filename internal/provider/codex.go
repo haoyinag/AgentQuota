@@ -67,17 +67,28 @@ func (p *CodexProvider) Fetch(ctx context.Context) (model.Snapshot, error) {
 		return model.Snapshot{ProviderID: p.ID(), ProviderName: p.Name(), FetchedAt: now, Err: err.Error()}, err
 	}
 
+	var bestSnap model.Snapshot
+	var bestTS time.Time
+	foundAny := false
+
 	for _, f := range files {
 		if ctx.Err() != nil {
 			return model.Snapshot{ProviderID: p.ID(), ProviderName: p.Name(), FetchedAt: now, Err: ctx.Err().Error()}, ctx.Err()
 		}
-		snap, found, err := parseLatestRateLimitsFromFile(f.path, now)
-		if err != nil {
+		snap, evTS, found, err := parseLatestRateLimitsFromFile(f.path, now)
+		if err != nil || !found {
 			continue
 		}
-		if found {
-			return snap, nil
+		// Compare by actual JSON event timestamp (NTFS ModTime can lag on actively-written files).
+		if !foundAny || evTS.After(bestTS) {
+			bestSnap = snap
+			bestTS = evTS
+			foundAny = true
 		}
+	}
+
+	if foundAny {
+		return bestSnap, nil
 	}
 
 	err = fmt.Errorf("no rate_limits event found in recent %d codex sessions", len(files))
@@ -116,8 +127,9 @@ func collectRecentJSONL(root string, limit int) ([]fileEntry, error) {
 }
 
 type codexEventLine struct {
-	Type    string `json:"type"`
-	Payload struct {
+	Timestamp string `json:"timestamp"`
+	Type      string `json:"type"`
+	Payload   struct {
 		Type       string           `json:"type"`
 		RateLimits *codexRateLimits `json:"rate_limits"`
 	} `json:"payload"`
@@ -137,20 +149,20 @@ type codexLimitWindow struct {
 
 // parseLatestRateLimitsFromFile reads a JSONL file from the end in chunks
 // to quickly locate the latest event_msg with payload.type == "token_count" and rate_limits.
-func parseLatestRateLimitsFromFile(path string, now time.Time) (model.Snapshot, bool, error) {
+func parseLatestRateLimitsFromFile(path string, now time.Time) (model.Snapshot, time.Time, bool, error) {
 	f, err := os.Open(path)
 	if err != nil {
-		return model.Snapshot{}, false, err
+		return model.Snapshot{}, time.Time{}, false, err
 	}
 	defer f.Close()
 
 	info, err := f.Stat()
 	if err != nil {
-		return model.Snapshot{}, false, err
+		return model.Snapshot{}, time.Time{}, false, err
 	}
 	size := info.Size()
 	if size == 0 {
-		return model.Snapshot{}, false, nil
+		return model.Snapshot{}, time.Time{}, false, nil
 	}
 
 	const chunkSize int64 = 64 * 1024
@@ -166,13 +178,12 @@ func parseLatestRateLimitsFromFile(path string, now time.Time) (model.Snapshot, 
 
 		buf := make([]byte, readSize)
 		if _, err := f.ReadAt(buf, offset); err != nil && err != io.EOF {
-			return model.Snapshot{}, false, err
+			return model.Snapshot{}, time.Time{}, false, err
 		}
 
 		combined := append(buf, remainder...)
 		lines := bytes.Split(combined, []byte{'\n'})
 
-		// Keep the first partial line for the next (earlier) chunk unless we reached BOF.
 		startIdx := 0
 		if offset > 0 {
 			remainder = append([]byte(nil), lines[0]...)
@@ -186,23 +197,33 @@ func parseLatestRateLimitsFromFile(path string, now time.Time) (model.Snapshot, 
 			if len(line) == 0 || !bytes.Contains(line, []byte(`"rate_limits"`)) {
 				continue
 			}
-			if snap, ok := ParseCodexEventLine(line, now); ok {
-				return snap, true, nil
+			if snap, evTS, ok := ParseCodexEventLine(line, now); ok {
+				if evTS.IsZero() {
+					evTS = info.ModTime()
+				}
+				return snap, evTS, true, nil
 			}
 		}
 	}
 
-	return model.Snapshot{}, false, nil
+	return model.Snapshot{}, time.Time{}, false, nil
 }
 
-// ParseCodexEventLine parses a single JSONL line into a Snapshot if it contains token_count rate_limits.
-func ParseCodexEventLine(line []byte, now time.Time) (model.Snapshot, bool) {
+// ParseCodexEventLine parses a single JSONL line into a Snapshot and its event timestamp.
+func ParseCodexEventLine(line []byte, now time.Time) (model.Snapshot, time.Time, bool) {
 	var ev codexEventLine
 	if err := json.Unmarshal(line, &ev); err != nil {
-		return model.Snapshot{}, false
+		return model.Snapshot{}, time.Time{}, false
 	}
 	if ev.Type != "event_msg" || ev.Payload.Type != "token_count" || ev.Payload.RateLimits == nil {
-		return model.Snapshot{}, false
+		return model.Snapshot{}, time.Time{}, false
+	}
+
+	var evTS time.Time
+	if ev.Timestamp != "" {
+		if t, err := time.Parse(time.RFC3339Nano, ev.Timestamp); err == nil {
+			evTS = t
+		}
 	}
 
 	rl := ev.Payload.RateLimits
@@ -214,7 +235,7 @@ func ParseCodexEventLine(line []byte, now time.Time) (model.Snapshot, bool) {
 		buckets = append(buckets, buildCodexBucket(model.WindowWeekly, rl.Secondary, now))
 	}
 	if len(buckets) == 0 {
-		return model.Snapshot{}, false
+		return model.Snapshot{}, time.Time{}, false
 	}
 
 	desc := "Local Codex session"
@@ -235,7 +256,7 @@ func ParseCodexEventLine(line []byte, now time.Time) (model.Snapshot, bool) {
 			},
 		},
 		FetchedAt: now,
-	}, true
+	}, evTS, true
 }
 
 func buildCodexBucket(win model.WindowType, w *codexLimitWindow, now time.Time) model.Bucket {

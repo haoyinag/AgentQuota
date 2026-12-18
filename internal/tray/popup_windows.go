@@ -81,6 +81,7 @@ const (
 	dtSingleLine     = 0x00000020
 	dtVCenter        = 0x00000004
 	dtEndEllipsis    = 0x00008000
+	dtNoPrefix       = 0x00000800
 	psSolid          = 0
 	timerHoverCheck  = 1
 )
@@ -377,7 +378,9 @@ func (p *DetailPopup) calcHeight() int32 {
 			errCount++
 		}
 		if len(s.Groups) == 0 && s.Err == "" {
-			h += 24
+			if s.FetchedAt.IsZero() {
+				h += 24
+			}
 			continue
 		}
 		for _, g := range s.Groups {
@@ -495,11 +498,13 @@ func (p *DetailPopup) paint(hwnd uintptr) {
 	hasRows := false
 	for _, s := range snaps {
 		if len(s.Groups) == 0 && s.Err == "" {
-			hasRows = true
-			procSelectObject.Call(hdc, fontSmall)
-			procSetTextColor.Call(hdc, rgb(161, 161, 170))
-			drawText(hdc, s.ProviderName+" · 正在拉取...", rect{16, y, w - 16, y + 20}, dtLeft|dtSingleLine|dtVCenter|dtEndEllipsis)
-			y += 24
+			if s.FetchedAt.IsZero() {
+				hasRows = true
+				procSelectObject.Call(hdc, fontSmall)
+				procSetTextColor.Call(hdc, rgb(161, 161, 170))
+				drawText(hdc, s.ProviderName+" · 正在拉取...", rect{16, y, w - 16, y + 20}, dtLeft|dtSingleLine|dtVCenter|dtEndEllipsis)
+				y += 24
+			}
 			continue
 		}
 		for _, g := range s.Groups {
@@ -548,6 +553,8 @@ func formatGroupHeading(s model.Snapshot, g model.Group) string {
 		return "Antigravity · " + name
 	case "codex":
 		return "VS Code Codex"
+	case "claude-code":
+		return g.Name
 	default:
 		if strings.EqualFold(s.ProviderName, g.Name) {
 			return g.Name
@@ -660,5 +667,5 @@ func drawText(hdc uintptr, text string, rc rect, flags uint32) {
 	if len(u16) == 0 {
 		return
 	}
-	procDrawTextW.Call(hdc, uintptr(unsafe.Pointer(&u16[0])), uintptr(len(u16)-1), uintptr(unsafe.Pointer(&rc)), uintptr(flags))
+	procDrawTextW.Call(hdc, uintptr(unsafe.Pointer(&u16[0])), uintptr(len(u16)-1), uintptr(unsafe.Pointer(&rc)), uintptr(flags|dtNoPrefix))
 }

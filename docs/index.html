@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>agent-quota — Lightweight AI Coding Agent Quota Monitor</title>
+  <style>
+    :root {
+      --bg: #09090b;
+      --card: #18181b;
+      --border: #27272a;
+      --text: #f4f4f5;
+      --muted: #a1a1aa;
+      --green: #22c55e;
+      --yellow: #f59e0b;
+      --red: #ef4444;
+      --accent: #38bdf8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+    }
+    .container { max-width: 960px; margin: 0 auto; padding: 48px 20px 80px; }
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 56px; }
+    .logo { font-size: 20px; font-weight: 700; display: flex; align-items: center; gap: 10px; }
+    .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--green); box-shadow: 0 0 12px rgba(34,197,94,.6); }
+    nav a { color: var(--muted); text-decoration: none; margin-left: 20px; font-size: 14px; }
+    nav a:hover { color: var(--text); }
+    .hero { display: grid; grid-template-columns: 1.2fr 1fr; gap: 40px; align-items: center; margin-bottom: 72px; }
+    @media (max-width: 760px) { .hero { grid-template-columns: 1fr; } }
+    h1 { font-size: 38px; line-height: 1.2; margin-bottom: 16px; }
+    .subtitle { color: var(--muted); font-size: 16px; margin-bottom: 28px; }
+    .actions { display: flex; gap: 12px; flex-wrap: wrap; }
+    .btn {
+      display: inline-block; padding: 11px 20px; border-radius: 8px; font-weight: 600;
+      text-decoration: none; font-size: 14px; border: 1px solid var(--border);
+    }
+    .btn-primary { background: var(--text); color: #09090b; border-color: var(--text); }
+    .btn-secondary { background: var(--card); color: var(--text); }
+    .btn:hover { opacity: 0.9; }
+    .preview-card {
+      background: var(--card); border: 1px solid #3f3f46; border-radius: 12px;
+      padding: 18px 20px; box-shadow: 0 20px 50px rgba(0,0,0,.5);
+    }
+    .preview-head { display: flex; justify-content: space-between; padding-bottom: 10px; margin-bottom: 14px; border-bottom: 1px solid var(--border); }
+    .preview-group { margin-bottom: 14px; }
+    .preview-group:last-child { margin-bottom: 0; }
+    .preview-title { font-size: 13px; font-weight: 600; margin-bottom: 6px; color: #e4e4e7; }
+    .row { display: grid; grid-template-columns: 32px 1fr 44px 66px; align-items: center; gap: 10px; font-size: 12px; margin-bottom: 6px; }
+    .track { height: 7px; background: var(--border); border-radius: 4px; overflow: hidden; }
+    .fill { height: 100%; border-radius: 4px; }
+    .muted { color: var(--muted); }
+    .right { text-align: right; }
+    h2 { font-size: 22px; margin: 48px 0 18px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 16px; }
+    .feature { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 18px; }
+    .feature h3 { font-size: 15px; margin-bottom: 6px; }
+    .feature p { font-size: 13px; color: var(--muted); }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 14px; }
+    th, td { text-align: left; padding: 12px 14px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 500; }
+    pre {
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+      padding: 16px; overflow-x: auto; font-size: 13px; color: #e4e4e7; margin-top: 12px;
+    }
+    footer { margin-top: 64px; padding-top: 24px; border-top: 1px solid var(--border); color: var(--muted); font-size: 13px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+    footer a { color: var(--muted); text-decoration: none; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="logo"><span class="dot"></span> agent-quota</div>
+      <nav>
+        <a href="#providers">支持的数据源</a>
+        <a href="#config">配置说明</a>
+        <a href="https://github.com/haoyinag/TokenUsage/releases" target="_blank">Releases</a>
+        <a href="https://github.com/haoyinag/TokenUsage" target="_blank">GitHub</a>
+      </nav>
+    </header>
+
+    <section class="hero">
+      <div>
+        <h1>一眼掌握所有 AI Coding Agent 剩余配额</h1>
+        <p class="subtitle">
+          轻量级原生单文件托盘应用（Go + Win32）。无主界面、零遥测、本地优先。鼠标悬停托盘图标即可查看各 Agent 剩余比例、重置倒计时与 API 余额。
+        </p>
+        <div class="actions">
+          <a class="btn btn-primary" href="https://github.com/haoyinag/TokenUsage/releases/latest" target="_blank">下载最新版本</a>
+          <a class="btn btn-secondary" href="https://github.com/haoyinag/TokenUsage" target="_blank">查看源码</a>
+        </div>
+      </div>
+
+      <div class="preview-card">
+        <div class="preview-head">
+          <strong>Agent Quota</strong>
+          <span class="muted" style="font-size:12px;">更新 19:08:50</span>
+        </div>
+        <div class="preview-group">
+          <div class="preview-title">Antigravity · Gemini Models</div>
+          <div class="row"><span class="muted">5h</span><div class="track"><div class="fill" style="width:87%;background:var(--green)"></div></div><span class="right">87%</span><span class="muted right">2h 59m</span></div>
+          <div class="row"><span class="muted">周</span><div class="track"><div class="fill" style="width:83%;background:var(--green)"></div></div><span class="right">83%</span><span class="muted right">3d 15h</span></div>
+        </div>
+        <div class="preview-group">
+          <div class="preview-title">Antigravity · Claude &amp; GPT</div>
+          <div class="row"><span class="muted">5h</span><div class="track"><div class="fill" style="width:100%;background:var(--green)"></div></div><span class="right">100%</span><span class="muted right">未消耗</span></div>
+          <div class="row"><span class="muted">周</span><div class="track"><div class="fill" style="width:36%;background:var(--yellow)"></div></div><span class="right">36%</span><span class="muted right">3d 20h</span></div>
+        </div>
+        <div class="preview-group">
+          <div class="preview-title">VS Code Codex</div>
+          <div class="row"><span class="muted">5h</span><div class="track"><div class="fill" style="width:89%;background:var(--green)"></div></div><span class="right">89%</span><span class="muted right">4h 22m</span></div>
+          <div class="row"><span class="muted">周</span><div class="track"><div class="fill" style="width:54%;background:var(--green)"></div></div><span class="right">54%</span><span class="muted right">5d 13h</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>核心特性</h2>
+      <div class="grid">
+        <div class="feature">
+          <h3>原生轻量、零打扰</h3>
+          <p>纯 Go 编译为单文件二进制，无主窗口、不占任务栏、子进程无黑框，常驻内存极低。</p>
+        </div>
+        <div class="feature">
+          <h3>Hover 即看详情浮窗</h3>
+          <p>鼠标悬停托盘图标直接弹出暗色无边框置顶浮窗，移开自动隐藏，无需频繁点击。</p>
+        </div>
+        <div class="feature">
+          <h3>本地优先、零凭证托管</h3>
+          <p>默认复用官方 CLI 登录态与本地只读日志，零遥测，不上传任何数据。</p>
+        </div>
+        <div class="feature">
+          <h3>Auto-Discovery &amp; 可扩展</h3>
+          <p>自动识别本机已安装的 Agent；支持通过外部脚本零改源码接入自定义 Provider。</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="providers">
+      <h2>支持的数据源</h2>
+      <table>
+        <thead>
+          <tr><th>Agent / 平台</th><th>采集方式</th><th>展示形态</th><th>是否需要 API Key</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Google Antigravity</td><td>静默调用 <code>agy usage --json</code></td><td>5h / 周剩余百分比 + 倒计时</td><td>否（复用本机 CLI）</td></tr>
+          <tr><td>VS Code Codex</td><td>只读扫描 <code>~/.codex/sessions/**/*.jsonl</code></td><td>5h / 周剩余百分比 + 倒计时</td><td>否（纯本地只读）</td></tr>
+          <tr><td>Claude Code</td><td>只读扫描 <code>~/.claude/projects/**/*.jsonl</code></td><td>近 5h / 7d 本地 Token 消耗</td><td>否（纯本地只读）</td></tr>
+          <tr><td>DeepSeek API</td><td>官方余额接口 <code>/user/balance</code></td><td>CNY / USD 余额</td><td>是（仅存本机）</td></tr>
+          <tr><td>Custom Provider</td><td>用户配置的外部命令输出标准 JSON</td><td>百分比 / 余额 / Token</td><td>自定义</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="config">
+      <h2>快速配置</h2>
+      <p class="muted" style="font-size:14px;">首次运行自动在系统配置目录生成 <code>config.json</code>（Windows 可右键托盘「打开配置目录」直接访问）：</p>
+      <pre>{
+  "local_refresh_seconds": 12,
+  "remote_refresh_seconds": 60,
+  "warn_threshold_percent": 50,
+  "crit_threshold_percent": 20,
+  "deepseek_api_key": "",
+  "custom_providers": []
+}</pre>
+    </section>
+
+    <footer>
+      <span>MIT License · agent-quota</span>
+      <a href="https://github.com/haoyinag/TokenUsage" target="_blank">GitHub Repository</a>
+    </footer>
+  </div>
+</body>
+</html>
