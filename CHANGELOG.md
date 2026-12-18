@@ -5,6 +5,14 @@ All notable changes to `agent-quota` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- Add `docs/ROADMAP.md` covering `v0.3` (multi-account disambiguation & in-place detail drill-down) and `v0.4` (local sampling & sparkline).
+
+### Fixed
+- Fix repository and Releases links in `docs/index.html` and `README.md` to point to `haoyinag/AgentQuota`.
+
 ## [0.2.0] - 2026-12-18
 
 ### Added

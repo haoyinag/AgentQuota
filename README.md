@@ -1,7 +1,7 @@
 # Agent Quota (`agent-quota`)
 
-[![CI](https://github.com/haoyinag/agent-quota/actions/workflows/ci.yml/badge.svg)](https://github.com/haoyinag/agent-quota/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/haoyinag/agent-quota)](https://github.com/haoyinag/agent-quota/releases)
+[![CI](https://github.com/haoyinag/AgentQuota/actions/workflows/ci.yml/badge.svg)](https://github.com/haoyinag/AgentQuota/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/haoyinag/AgentQuota)](https://github.com/haoyinag/AgentQuota/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
 轻量级多 AI Coding Agent 配额与余额监控工具（单文件原生 Go，无主窗口、零外部依赖、零遥测）。  
@@ -39,7 +39,7 @@
 ## 下载与使用
 
 ### 方式 1：直接下载预编译包（推荐）
-前往 [GitHub Releases](https://github.com/haoyinag/agent-quota/releases) 下载对应平台的可执行文件，双击运行即可（Windows 无需安装任何运行时）。
+前往 [GitHub Releases](https://github.com/haoyinag/AgentQuota/releases) 下载对应平台的可执行文件，双击运行即可（Windows 无需安装任何运行时）。
 
 ### 方式 2：从源码构建
 需要 Go 1.24+：
