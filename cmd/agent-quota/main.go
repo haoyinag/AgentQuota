@@ -5,11 +5,11 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/haoyinag/TokenUsage/internal/config"
-	"github.com/haoyinag/TokenUsage/internal/model"
-	"github.com/haoyinag/TokenUsage/internal/provider"
-	"github.com/haoyinag/TokenUsage/internal/scheduler"
-	"github.com/haoyinag/TokenUsage/internal/tray"
+	"github.com/haoyinag/agent-quota/internal/config"
+	"github.com/haoyinag/agent-quota/internal/model"
+	"github.com/haoyinag/agent-quota/internal/provider"
+	"github.com/haoyinag/agent-quota/internal/scheduler"
+	"github.com/haoyinag/agent-quota/internal/tray"
 )
 
 func main() {

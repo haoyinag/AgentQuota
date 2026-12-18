@@ -3,7 +3,7 @@ package provider
 import (
 	"context"
 
-	"github.com/haoyinag/TokenUsage/internal/model"
+	"github.com/haoyinag/agent-quota/internal/model"
 )
 
 // SourceKind distinguishes fast local providers from slower remote providers.

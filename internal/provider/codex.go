@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/haoyinag/TokenUsage/internal/model"
+	"github.com/haoyinag/agent-quota/internal/model"
 )
 
 // CodexProvider reads local VS Code Codex session JSONL files.

@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/haoyinag/TokenUsage/internal/model"
+	"github.com/haoyinag/agent-quota/internal/model"
 )
 
 func TestFormatTooltipWithin127Limit(t *testing.T) {

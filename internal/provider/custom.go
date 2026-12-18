@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/haoyinag/TokenUsage/internal/config"
-	"github.com/haoyinag/TokenUsage/internal/model"
+	"github.com/haoyinag/agent-quota/internal/config"
+	"github.com/haoyinag/agent-quota/internal/model"
 )
 
 // CustomProvider executes a user-configured external command that prints a model.Snapshot JSON.

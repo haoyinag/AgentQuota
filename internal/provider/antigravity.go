@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/haoyinag/TokenUsage/internal/model"
+	"github.com/haoyinag/agent-quota/internal/model"
 )
 
 // AntigravityProvider fetches quota via `agy usage --json`.

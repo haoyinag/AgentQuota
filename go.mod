@@ -1,4 +1,4 @@
-module github.com/haoyinag/TokenUsage
+module github.com/haoyinag/agent-quota
 
 go 1.24
 

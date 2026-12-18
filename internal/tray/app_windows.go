@@ -6,10 +6,10 @@ import (
 	"os/exec"
 	"time"
 
-	"github.com/haoyinag/TokenUsage/internal/autostart"
-	"github.com/haoyinag/TokenUsage/internal/config"
-	"github.com/haoyinag/TokenUsage/internal/model"
-	"github.com/haoyinag/TokenUsage/internal/scheduler"
+	"github.com/haoyinag/agent-quota/internal/autostart"
+	"github.com/haoyinag/agent-quota/internal/config"
+	"github.com/haoyinag/agent-quota/internal/model"
+	"github.com/haoyinag/agent-quota/internal/scheduler"
 )
 
 // App wires the native Win32 tray icon, hover detail popup, and scheduler together.

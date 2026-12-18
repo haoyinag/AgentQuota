@@ -5,8 +5,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/haoyinag/TokenUsage/internal/model"
-	"github.com/haoyinag/TokenUsage/internal/provider"
+	"github.com/haoyinag/agent-quota/internal/model"
+	"github.com/haoyinag/agent-quota/internal/provider"
 )
 
 // OnUpdateFunc is invoked whenever any provider snapshot changes.
