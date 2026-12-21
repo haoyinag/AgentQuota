@@ -26,10 +26,15 @@ const (
 	nifMessage = 0x00000001
 	nifIcon    = 0x00000002
 	nifTip     = 0x00000004
+	nifInfo    = 0x00000010
+
+	niifInfo    = 0x00000001
+	niifWarning = 0x00000002
 
 	wmTrayCallback = 0x0400 + 20
 	wmTraySetIcon  = 0x0400 + 21
 	wmTrayQuit     = 0x0400 + 22
+	wmTrayNotify   = 0x0400 + 23
 	wmCommand      = 0x0111
 	wmMouseMove    = 0x0200
 	wmLButtonUp    = 0x0202
@@ -43,11 +48,15 @@ const (
 	tpmBottomAlign = 0x0020
 	tpmReturnCmd   = 0x0100
 
-	cmdDetails   = 1001
-	cmdRefresh   = 1002
-	cmdAutostart = 1003
-	cmdConfigDir = 1004
-	cmdQuit      = 1005
+	cmdDetails      = 1001
+	cmdRefresh      = 1002
+	cmdReloadConfig = 1006
+	cmdTriggerHover = 1007
+	cmdTriggerClick = 1008
+	cmdCopyPrompt   = 1009
+	cmdAutostart    = 1003
+	cmdConfigDir    = 1004
+	cmdQuit         = 1005
 )
 
 type notifyIconData struct {
@@ -77,6 +86,10 @@ type WinTray struct {
 	onShowDetails   func()
 	onBeforeMenu    func()
 	onRefresh       func()
+	onReloadConfig  func()
+	onSetTrigger    func(mode string)
+	getTrigger      func() string
+	onCopyPrompt    func()
 	onToggleAuto    func()
 	onOpenConfigDir func()
 	isAutostart     func() bool
@@ -85,6 +98,9 @@ type WinTray struct {
 	hwnd           uintptr
 	hIcon          uintptr
 	pendingIcon    []byte
+	pendingTitle   string
+	pendingBody    string
+	pendingWarning bool
 	taskbarCreated uint32
 	menuOpen       bool
 }
@@ -161,6 +177,57 @@ func (t *WinTray) SetIcon(icoBytes []byte) {
 	if hwnd != 0 {
 		procPostMessageW.Call(hwnd, wmTraySetIcon, 0, 0)
 	}
+}
+
+// Notify displays a native Windows system tray notification (toast/balloon).
+func (t *WinTray) Notify(title, body string, warning bool) {
+	t.mu.Lock()
+	t.pendingTitle = title
+	t.pendingBody = body
+	t.pendingWarning = warning
+	hwnd := t.hwnd
+	t.mu.Unlock()
+	if hwnd != 0 {
+		procPostMessageW.Call(hwnd, wmTrayNotify, 0, 0)
+	}
+}
+
+func copyUTF16Fixed(dst []uint16, text string) {
+	if len(dst) == 0 {
+		return
+	}
+	u16, err := syscall.UTF16FromString(text)
+	if err != nil {
+		return
+	}
+	n := len(u16)
+	if n >= len(dst) {
+		n = len(dst) - 1
+	}
+	copy(dst[:n], u16[:n])
+	dst[n] = 0
+}
+
+func (t *WinTray) showNotification(title, body string, warning bool) {
+	t.mu.Lock()
+	hwnd := t.hwnd
+	t.mu.Unlock()
+	if hwnd == 0 {
+		return
+	}
+	var nid notifyIconData
+	nid.CbSize = uint32(unsafe.Sizeof(nid))
+	nid.HWnd = hwnd
+	nid.UID = 1
+	nid.UFlags = nifInfo
+	copyUTF16Fixed(nid.SzInfoTitle[:], title)
+	copyUTF16Fixed(nid.SzInfo[:], body)
+	if warning {
+		nid.DwInfoFlags = niifWarning
+	} else {
+		nid.DwInfoFlags = niifInfo
+	}
+	procShellNotifyIconW.Call(nimModify, uintptr(unsafe.Pointer(&nid)))
 }
 
 func (t *WinTray) Quit() {
@@ -267,6 +334,22 @@ func (t *WinTray) showContextMenu(hwnd uintptr) {
 
 	appendMenuItem(hMenu, mfString, cmdDetails, "查看详情")
 	appendMenuItem(hMenu, mfString, cmdRefresh, "立即刷新")
+	appendMenuItem(hMenu, mfString, cmdReloadConfig, "重载配置")
+	procAppendMenuW.Call(hMenu, mfSeparator, 0, 0)
+
+	curTrigger := "hover"
+	if t.getTrigger != nil {
+		curTrigger = t.getTrigger()
+	}
+	hoverFlags := uintptr(mfString)
+	clickFlags := uintptr(mfString)
+	if curTrigger == "click" {
+		clickFlags |= mfChecked
+	} else {
+		hoverFlags |= mfChecked
+	}
+	appendMenuItem(hMenu, hoverFlags, cmdTriggerHover, "悬停弹出 (Hover)")
+	appendMenuItem(hMenu, clickFlags, cmdTriggerClick, "点击弹出 (Click)")
 	procAppendMenuW.Call(hMenu, mfSeparator, 0, 0)
 
 	autoFlags := uintptr(mfString)
@@ -274,6 +357,7 @@ func (t *WinTray) showContextMenu(hwnd uintptr) {
 		autoFlags |= mfChecked
 	}
 	appendMenuItem(hMenu, autoFlags, cmdAutostart, "开机自启")
+	appendMenuItem(hMenu, mfString, cmdCopyPrompt, "复制接入新 Agent 提示词")
 	appendMenuItem(hMenu, mfString, cmdConfigDir, "打开配置目录")
 	procAppendMenuW.Call(hMenu, mfSeparator, 0, 0)
 	appendMenuItem(hMenu, mfString, cmdQuit, "退出")
@@ -302,6 +386,22 @@ func (t *WinTray) showContextMenu(hwnd uintptr) {
 		if t.onRefresh != nil {
 			t.onRefresh()
 		}
+	case cmdReloadConfig:
+		if t.onReloadConfig != nil {
+			t.onReloadConfig()
+		}
+	case cmdTriggerHover:
+		if t.onSetTrigger != nil {
+			t.onSetTrigger("hover")
+		}
+	case cmdTriggerClick:
+		if t.onSetTrigger != nil {
+			t.onSetTrigger("click")
+		}
+	case cmdCopyPrompt:
+		if t.onCopyPrompt != nil {
+			t.onCopyPrompt()
+		}
 	case cmdAutostart:
 		if t.onToggleAuto != nil {
 			t.onToggleAuto()
@@ -320,7 +420,13 @@ func appendMenuItem(hMenu, flags, id uintptr, label string) {
 	procAppendMenuW.Call(hMenu, flags, id, uintptr(unsafe.Pointer(u16)))
 }
 
-func winTrayWndProc(hwnd uintptr, message uint32, wParam, lParam uintptr) uintptr {
+func winTrayWndProc(hwnd uintptr, message uint32, wParam, lParam uintptr) (ret uintptr) {
+	defer func() {
+		if recover() != nil {
+			ret = 0
+		}
+	}()
+
 	winTrayMu.RLock()
 	t := winTrayByHwnd[hwnd]
 	winTrayMu.RUnlock()
@@ -366,12 +472,22 @@ func winTrayWndProc(hwnd uintptr, message uint32, wParam, lParam uintptr) uintpt
 			t.updateIcon(ico)
 		}
 		return 0
+	case wmTrayNotify:
+		t.mu.Lock()
+		title := t.pendingTitle
+		body := t.pendingBody
+		warn := t.pendingWarning
+		t.mu.Unlock()
+		if title != "" || body != "" {
+			t.showNotification(title, body, warn)
+		}
+		return 0
 	case wmTrayQuit:
 		procDestroyWindow.Call(hwnd)
 		procPostQuitMessage.Call(0)
 		return 0
 	}
 
-	ret, _, _ := procDefWindowProcW.Call(hwnd, uintptr(message), wParam, lParam)
+	ret, _, _ = procDefWindowProcW.Call(hwnd, uintptr(message), wParam, lParam)
 	return ret
 }

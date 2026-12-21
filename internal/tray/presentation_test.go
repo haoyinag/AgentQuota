@@ -122,3 +122,32 @@ func TestBuildDetailMetaLines(t *testing.T) {
 		t.Fatalf("missing stale status in %q", joined)
 	}
 }
+
+func TestShouldAutoHidePinned(t *testing.T) {
+	t0 := time.Date(2026, 12, 21, 15, 0, 0, 0, time.UTC)
+
+	// Disabled (0) -> never auto-hides.
+	if hide, _ := shouldAutoHidePinned(0, viewList, false, t0, t0.Add(30*time.Second)); hide {
+		t.Fatalf("expected no auto-hide when autoHideSeconds=0")
+	}
+
+	// Cursor inside popup -> pauses countdown (resetIdle=true).
+	if hide, reset := shouldAutoHidePinned(5, viewList, true, t0, t0.Add(10*time.Second)); hide || !reset {
+		t.Fatalf("expected pause when cursor inside, got hide=%v reset=%v", hide, reset)
+	}
+
+	// Viewing detail/?/! sub-panel -> pauses countdown even if cursor outside.
+	if hide, reset := shouldAutoHidePinned(5, viewDetail, false, t0, t0.Add(10*time.Second)); hide || !reset {
+		t.Fatalf("expected pause in detail view, got hide=%v reset=%v", hide, reset)
+	}
+
+	// Cursor outside in list view before deadline -> stays visible.
+	if hide, reset := shouldAutoHidePinned(5, viewList, false, t0, t0.Add(3*time.Second)); hide || reset {
+		t.Fatalf("expected stay visible before deadline, got hide=%v reset=%v", hide, reset)
+	}
+
+	// Cursor outside in list view after deadline -> auto-hides.
+	if hide, _ := shouldAutoHidePinned(5, viewList, false, t0, t0.Add(6*time.Second)); !hide {
+		t.Fatalf("expected auto-hide after idle timeout")
+	}
+}

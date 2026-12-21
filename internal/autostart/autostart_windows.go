@@ -3,6 +3,7 @@ package autostart
 import (
 	"os"
 	"path/filepath"
+	"strings"
 
 	"golang.org/x/sys/windows/registry"
 )
@@ -42,4 +43,27 @@ func SetEnabled(appName string, enabled bool) error {
 	}
 	exe, _ = filepath.Abs(exe)
 	return k.SetStringValue(appName, `"`+exe+`"`)
+}
+
+// SyncPathIfEnabled updates the registered HKCU Run path when the binary moved to a new location.
+func SyncPathIfEnabled(appName string) error {
+	k, err := registry.OpenKey(registry.CURRENT_USER, runKeyPath, registry.QUERY_VALUE)
+	if err != nil {
+		return nil
+	}
+	val, _, err := k.GetStringValue(appName)
+	_ = k.Close()
+	if err != nil || strings.TrimSpace(val) == "" {
+		return nil
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	exe, _ = filepath.Abs(exe)
+	registered := strings.Trim(strings.TrimSpace(val), `"`)
+	if strings.EqualFold(filepath.Clean(registered), filepath.Clean(exe)) {
+		return nil
+	}
+	return SetEnabled(appName, true)
 }

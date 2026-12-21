@@ -5,13 +5,24 @@ All notable changes to `agent-quota` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.5.0] - 2026-12-21
 
 ### Added
-- Add `docs/ROADMAP.md` covering `v0.3` (multi-account disambiguation & in-place detail drill-down) and `v0.4` (local sampling & sparkline).
+- **Multi-account & multi-source disambiguation (`v0.3`)**: Added optional `balance_accounts` array in `config.json` (backward-compatible with single-field settings), instance-level provider IDs, automatic disambiguation labels/source badges (`订阅` / `CLI` / `API` / `中转`), and sanitized source hints.
+- **In-place item detail drill-down (`v0.3`)**: Hover highlights cards with `›` affordance; clicking any card switches in-place to its detail view (`← 返回`, exact reset timestamps, model descriptions, sanitized source, status/errors) with unified mutually-exclusive view state and stable bottom-anchored height.
+- **Native low-quota notifications (`v0.4`)**: Windows system tray notifications (`NIF_INFO`) when any quota drops below `crit_threshold_percent` or currency balance reaches `<= 0`, with per-reset-window cooldown, hysteresis, and `enable_notifications` toggle.
+- **Windows High-DPI support (`v0.4`)**: Enabled Per-Monitor V2 DPI awareness and proportional GDI scaling for 125% / 150% / 200% displays.
+- **Config hot-reload (`v0.4`)**: Added "重载配置" to the tray right-click menu to atomically reload `config.json`, rebuild providers/scheduler, and update thresholds without restarting.
+- **Local history sampling & GDI sparkline + ETA (`v0.5`)**: Added bounded local-first `history.jsonl` ring store (7-day retention, `<100KB`), burn-rate & reset-jump-resistant ETA analytics, and pure Win32 GDI 24h sparkline rendering inside the item detail view.
+- **Popup trigger mode & smart auto-hide (`v0.5`)**: Added `popup_trigger` (`"hover"` | `"click"`) with tray right-click menu toggle (`悬停弹出 (Hover)` / `点击弹出 (Click)`) and `popup_auto_hide_seconds` (pauses countdown while cursor is inside or viewing detail/`?`/`!`).
+- **Detailed 24h GDI sparkline & `?`/`!` UX polish**: Upgraded sparkline with horizontal gridlines, Y-axis min/max bounds, X-axis start/end timestamps, and net delta; clicking outside `?`/`!` content box returns to list while clicking the active icon keeps it open.
+- **Agent-native self-check (`--doctor`) & built-in one-click setup prompt**: Added `agent-quota --doctor` validator, built-in clipboard copy button inside `?` panel and tray right-click menu, and [docs/agent-setup-prompt.md](docs/agent-setup-prompt.md).
+- **Cross-platform CLI & OS parity**: Added `--once` / `--json` (Waybar/SwiftBar/tmux friendly), macOS/Linux low-quota notifications (`osascript`/`notify-send`), `SIGHUP` config hot-reload, macOS LaunchAgent & Linux XDG autostart, `macos-latest` CI matrix, Scoop manifest template, and repository-level [AGENTS.md](AGENTS.md).
+- **Multi-path & cross-OS resilience**: Single-instance lock now displays the running instance path instead of exiting silently and supports `--replace` takeover; autostart automatically syncs to the current binary path on startup; `config.Save()` preserves unknown/future JSON fields; default local scan paths are omitted from `config.json` for cross-OS portability; `?` panel and `--doctor` display current version and binary path.
 
 ### Fixed
 - Fix repository and Releases links in `docs/index.html` and `README.md` to point to `haoyinag/AgentQuota`.
+- Fix self-deadlock on clicking popup items/buttons (switched `dpi` to `atomic.Uint32`), add `recover()` guards in Win32 window procs, and eliminate hover flicker with offscreen GDI double-buffering + `WM_ERASEBKGND` suppression.
 
 ## [0.2.0] - 2026-12-18
 

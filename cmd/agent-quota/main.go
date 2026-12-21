@@ -2,10 +2,13 @@ package main
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"time"
 
+	"github.com/haoyinag/agent-quota/internal/autostart"
 	"github.com/haoyinag/agent-quota/internal/config"
+	"github.com/haoyinag/agent-quota/internal/history"
 	"github.com/haoyinag/agent-quota/internal/model"
 	"github.com/haoyinag/agent-quota/internal/provider"
 	"github.com/haoyinag/agent-quota/internal/scheduler"
@@ -13,78 +16,38 @@ import (
 )
 
 func main() {
-	if !tray.AcquireSingleInstance() {
+	wantDoctor := false
+	wantOnce := false
+	wantJSON := false
+	wantReplace := false
+	for _, arg := range os.Args[1:] {
+		switch arg {
+		case "--doctor", "-doctor", "doctor":
+			wantDoctor = true
+		case "--once", "-once":
+			wantOnce = true
+		case "--json", "-json":
+			wantJSON = true
+		case "--replace", "-replace":
+			wantReplace = true
+		}
+	}
+	if wantDoctor {
+		os.Exit(runDoctor())
+	}
+	if wantOnce || wantJSON {
+		os.Exit(runOnce(wantJSON))
+	}
+
+	tray.InitDPIAwareness()
+	if !tray.AcquireSingleInstanceWithOptions(wantReplace) {
 		return
 	}
+	_ = autostart.SyncPathIfEnabled(config.AppName)
 	cfg, _ := config.Load()
 
-	var candidates []provider.Provider
-	if cfg.EnableAntigravity {
-		candidates = append(candidates, provider.NewAntigravity(
-			cfg.AgyCommand,
-			time.Duration(cfg.AgyTimeoutSeconds)*time.Second,
-			cfg.AgyRetries,
-		))
-	}
-	if cfg.EnableCodex {
-		candidates = append(candidates, provider.NewCodex(
-			cfg.CodexSessionsDir,
-			cfg.CodexMaxScanFiles,
-		))
-	}
-	if cfg.EnableClaudeCode {
-		candidates = append(candidates, provider.NewClaudeCode(
-			cfg.ClaudeProjectsDir,
-			cfg.ClaudeCodeMaxScanFiles,
-		))
-	}
-	if cfg.EnableDeepSeek {
-		candidates = append(candidates, provider.NewDeepSeek(
-			cfg.DeepSeekAPIKey,
-			cfg.DeepSeekEndpoint,
-		))
-	}
-	if cfg.EnableOpenRouter {
-		candidates = append(candidates, provider.NewOpenRouter(
-			cfg.OpenRouterAPIKey,
-			cfg.OpenRouterEndpoint,
-		))
-	}
-	if cfg.EnableMoonshot {
-		candidates = append(candidates, provider.NewMoonshot(
-			cfg.MoonshotAPIKey,
-			cfg.MoonshotEndpoint,
-		))
-	}
-	if cfg.EnableSiliconFlow {
-		candidates = append(candidates, provider.NewSiliconFlow(
-			cfg.SiliconFlowAPIKey,
-			cfg.SiliconFlowEndpoint,
-		))
-	}
-	if cfg.EnableOneAPI {
-		candidates = append(candidates, provider.NewOneAPI(
-			cfg.OneAPIBaseURL,
-			cfg.OneAPIKey,
-			cfg.OneAPICurrency,
-		))
-	}
-	for _, acctCfg := range cfg.BalanceAccounts {
-		if p := provider.NewBalanceAccount(acctCfg); p != nil {
-			candidates = append(candidates, p)
-		}
-	}
-	for _, customCfg := range cfg.CustomProviders {
-		candidates = append(candidates, provider.NewCustom(customCfg))
-	}
-
-	// Auto-Discovery: only activate providers that are installed/configured on this machine.
-	var providers []provider.Provider
-	for _, p := range candidates {
-		if provider.IsAvailable(p) {
-			providers = append(providers, p)
-		}
-	}
+	providers := provider.BuildFromConfig(cfg)
+	histStore := history.Open(filepath.Join(config.Dir(), "history.jsonl"))
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -102,6 +65,6 @@ func main() {
 		},
 	)
 
-	app = tray.NewApp(ctx, cfg, sched)
+	app = tray.NewApp(ctx, cfg, sched, histStore)
 	app.Run()
 }

@@ -40,6 +40,16 @@ func (st *popupViewState) ToggleHeader(target popupViewKind) {
 	st.detailGroupID = ""
 }
 
+// OpenHeader switches to (or stays on) viewInfo / viewError without toggling back to list.
+func (st *popupViewState) OpenHeader(target popupViewKind) {
+	if target != viewInfo && target != viewError {
+		return
+	}
+	st.kind = target
+	st.detailProviderID = ""
+	st.detailGroupID = ""
+}
+
 func (st *popupViewState) OpenDetail(providerID, groupID string) {
 	if providerID == "" || groupID == "" {
 		return
@@ -239,4 +249,60 @@ func buildDetailMetaLines(s model.Snapshot, g model.Group, now time.Time) []stri
 		lines = append(lines, "暂无更多详情，点击左上角返回总览。")
 	}
 	return lines
+}
+
+// shouldAutoHidePinned implements non-intrusive auto-hide for click/button mode:
+// countdown pauses while the cursor is inside the popup or while viewing a sub-panel (detail/?/!).
+func shouldAutoHidePinned(autoHideSeconds int, viewKind popupViewKind, cursorInside bool, idleSince, now time.Time) (hide bool, resetIdle bool) {
+	if autoHideSeconds <= 0 {
+		return false, false
+	}
+	if cursorInside || viewKind != viewList {
+		return false, true
+	}
+	if idleSince.IsZero() {
+		return false, true
+	}
+	if now.Sub(idleSince) >= time.Duration(autoHideSeconds)*time.Second {
+		return true, false
+	}
+	return false, false
+}
+
+func formatTrendValue(val float64, kind model.MetricKind, currency string) string {
+	if kind == model.MetricCurrency {
+		return formatCurrency(currency, val)
+	}
+	return fmt.Sprintf("%.0f%%", val)
+}
+
+func formatTrendDelta(delta float64, kind model.MetricKind, currency string) string {
+	sign := ""
+	if delta > 0.05 {
+		sign = "+"
+	} else if delta < -0.05 {
+		sign = "-"
+		delta = -delta
+	} else {
+		if kind == model.MetricCurrency {
+			return "Δ 持平"
+		}
+		return "Δ 0%"
+	}
+	if kind == model.MetricCurrency {
+		return "Δ " + sign + formatCurrency(currency, delta)
+	}
+	return fmt.Sprintf("Δ %s%.1f%%", sign, delta)
+}
+
+func formatTrendTimeLabel(ts, now time.Time) string {
+	if ts.IsZero() {
+		return ""
+	}
+	lt := ts.Local()
+	ln := now.Local()
+	if lt.Year() == ln.Year() && lt.YearDay() == ln.YearDay() {
+		return lt.Format("15:04")
+	}
+	return lt.Format("01-02 15:04")
 }

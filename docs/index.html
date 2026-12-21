@@ -121,20 +121,20 @@
       <h2>核心特性</h2>
       <div class="grid">
         <div class="feature">
-          <h3>原生轻量、零打扰</h3>
-          <p>纯 Go 编译为单文件二进制，无主窗口、不占任务栏、子进程无黑框，常驻内存极低。</p>
+          <h3>原生轻量、高 DPI 零闪烁</h3>
+          <p>纯 Go 单文件零外部依赖，支持 PerMonitorV2 高分屏缩放与 GDI 离屏双缓冲，无黑框、零闪烁。</p>
         </div>
         <div class="feature">
-          <h3>Hover 即看详情浮窗</h3>
-          <p>鼠标悬停托盘图标直接弹出暗色无边框置顶浮窗，移开自动隐藏，无需频繁点击。</p>
+          <h3>Hover / Click 双模式 &amp; 原地详情</h3>
+          <p>右键一键切换悬停或点击弹出；点击任意条目原地展开精确重置时间、模型明细与 24h 迷你走势图 / ETA。</p>
         </div>
         <div class="feature">
-          <h3>本地优先、零凭证托管</h3>
-          <p>默认复用官方 CLI 登录态与本地只读日志，零遥测，不上传任何数据。</p>
+          <h3>主动提醒 &amp; 热重载 &amp; 多账号消歧</h3>
+          <p>低余量系统通知（同周期防打扰）、多账号自动消歧微标、修改配置右键一键热重载。</p>
         </div>
         <div class="feature">
-          <h3>Auto-Discovery &amp; 可扩展</h3>
-          <p>自动识别本机已安装的 Agent；支持通过外部脚本零改源码接入自定义 Provider。</p>
+          <h3>跨端 &amp; 一句话 AI 自动接入</h3>
+          <p>内置「一键复制接入提示词」与 <code>--doctor</code> 自检，支持 <code>--once --json</code> 无缝对接 macOS/Linux 状态栏。</p>
         </div>
       </div>
     </section>
@@ -167,7 +167,11 @@
   "remote_refresh_seconds": 60,
   "warn_threshold_percent": 50,
   "crit_threshold_percent": 20,
+  "enable_notifications": true,
+  "popup_trigger": "hover",
+  "popup_auto_hide_seconds": 0,
   "deepseek_api_key": "",
+  "balance_accounts": [],
   "custom_providers": []
 }</pre>
     </section>

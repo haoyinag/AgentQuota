@@ -1,10 +1,27 @@
-# Agent Quota Roadmap (`v0.3` – `v0.4`)
+# Agent Quota Roadmap (`v0.3` – `v1.0`)
 
-本文档记录 `agent-quota` 后续版本的架构演进与 UX 设计约束，坚持 **Local-first、零遥测、原生轻量单文件、0.5 秒扫一眼决策** 的核心原则。
+本文档记录 `agent-quota` 的版本演进与 UX 设计约束，坚持 **Local-first、零遥测、原生轻量单文件、0.5 秒扫一眼决策** 的核心原则。
 
 ---
 
-## v0.3：多账号/多方式消歧 & 点击原地详情页
+## v0.3 – v0.5（已实现）
+
+- [x] **v0.3 多账号/多方式消歧**：支持 `balance_accounts` 多实例配置、同类型自动消歧别名与来源微标（`订阅`/`CLI`/`API`/`中转`）。
+- [x] **v0.3 点击单窗口原地详情页**：Hover 高亮 + Click 原地钻取（`← 返回`、精确重置时间、包含模型、脱敏来源、独立错误），单一互斥视图状态机与底部锚定防收缩。
+- [x] **v0.4 主动感知 & 高 DPI & 热重载**：低余量 Windows 原生通知（带同周期冷却与滞回防打扰）、PerMonitorV2 高 DPI 缩放适配、托盘右键「重载配置」热切换调度器。
+- [x] **v0.5 轻量本地采样 & GDI 走势图/ETA & 跨端 CLI 闭环**：本地环形 `history.jsonl`（7 天保留、`<100KB`）、抗重置跳跃 ETA、详细 24h GDI 折线图（网格/刻度/时间轴/净变化）、右键 `Hover/Click` 切换、`?`/`!` 点击空白返回、双入口一键复制接入提示词、`--doctor` / `--once` / `--json`（Waybar/SwiftBar/tmux 兼容）、macOS/Linux 原生通知 + `SIGHUP` 热重载 + LaunchAgent/XDG 自启、仓库级 `AGENTS.md` 契约与 `macos-latest` CI。
+
+---
+
+## v1.0（后续可选收官项）
+
+- [x] Windows Scoop 清单模板（`packaging/scoop/agent-quota.json`），后续可同步提报 Winget / Homebrew。
+- [ ] macOS 菜单栏原生托盘（`NSStatusBar`，如需独立图形菜单栏）。
+- [ ] 按社区实际反馈增量扩展新 Coding Agent 数据源，之后进入长期低频维护态。
+
+---
+
+## 历史设计归档（v0.3 / v0.4 决策依据）
 
 ### 1. 同厂商 / 多方式 / 多账号区分展示
 - **设计原则**：

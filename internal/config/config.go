@@ -11,6 +11,9 @@ import (
 
 const AppName = "agent-quota"
 
+// Version is the semantic version string, overridable via -ldflags "-X github.com/haoyinag/agent-quota/internal/config.Version=...".
+var Version = "v0.5.0"
+
 // BalanceAccountConfig defines an additional balance-platform account or gateway instance.
 // It enables monitoring multiple accounts/endpoints of the same provider side by side.
 type BalanceAccountConfig struct {
@@ -44,6 +47,9 @@ type Config struct {
 	RemoteRefreshSeconds int     `json:"remote_refresh_seconds"`
 	WarnThresholdPercent float64 `json:"warn_threshold_percent"`
 	CritThresholdPercent float64 `json:"crit_threshold_percent"`
+	EnableNotifications  *bool   `json:"enable_notifications,omitempty"`
+	PopupTrigger         string  `json:"popup_trigger,omitempty"`           // "hover" (default) or "click"
+	PopupAutoHideSeconds int     `json:"popup_auto_hide_seconds,omitempty"` // 0 = manual close; >0 = auto-hide after idle seconds when cursor is outside
 
 	EnableAntigravity bool   `json:"enable_antigravity"`
 	AgyCommand        string `json:"agy_command"`
@@ -51,11 +57,11 @@ type Config struct {
 	AgyRetries        int    `json:"agy_retries"`
 
 	EnableCodex       bool   `json:"enable_codex"`
-	CodexSessionsDir  string `json:"codex_sessions_dir"`
+	CodexSessionsDir  string `json:"codex_sessions_dir,omitempty"`
 	CodexMaxScanFiles int    `json:"codex_max_scan_files"`
 
 	EnableClaudeCode       bool   `json:"enable_claude_code"`
-	ClaudeProjectsDir      string `json:"claude_projects_dir"`
+	ClaudeProjectsDir      string `json:"claude_projects_dir,omitempty"`
 	ClaudeCodeMaxScanFiles int    `json:"claude_code_max_scan_files"`
 
 	EnableDeepSeek   bool   `json:"enable_deepseek"`
@@ -83,14 +89,52 @@ type Config struct {
 	CustomProviders []CustomProviderConfig `json:"custom_providers,omitempty"`
 }
 
-// Default returns a Config populated with safe defaults.
-func Default() Config {
+// NotificationsEnabled returns true unless explicitly disabled in config.json.
+func (c Config) NotificationsEnabled() bool {
+	return c.EnableNotifications == nil || *c.EnableNotifications
+}
+
+// EffectivePopupTrigger returns "click" or "hover" (default).
+func (c Config) EffectivePopupTrigger() string {
+	if c.PopupTrigger == "click" || c.PopupTrigger == "button" {
+		return "click"
+	}
+	return "hover"
+}
+
+// EffectiveCodexSessionsDir resolves CodexSessionsDir or defaults dynamically to ~/.codex/sessions.
+func (c Config) EffectiveCodexSessionsDir() string {
+	if c.CodexSessionsDir != "" {
+		return c.CodexSessionsDir
+	}
 	home, _ := os.UserHomeDir()
+	return filepath.Join(home, ".codex", "sessions")
+}
+
+// EffectiveClaudeProjectsDir resolves ClaudeProjectsDir or defaults dynamically to ~/.claude/projects.
+func (c Config) EffectiveClaudeProjectsDir() string {
+	if c.ClaudeProjectsDir != "" {
+		return c.ClaudeProjectsDir
+	}
+	home, _ := os.UserHomeDir()
+	return filepath.Join(home, ".claude", "projects")
+}
+
+// ScriptsDir returns the standard directory for user custom_provider scripts (decoupled from binary location).
+func ScriptsDir() string {
+	return filepath.Join(Dir(), "scripts")
+}
+
+// Default returns a Config populated with safe defaults.
+// OS-specific user home paths are intentionally omitted so config.json stays portable across OSes.
+func Default() Config {
 	return Config{
 		LocalRefreshSeconds:  12,
 		RemoteRefreshSeconds: 60,
 		WarnThresholdPercent: 50,
 		CritThresholdPercent: 20,
+		PopupTrigger:         "hover",
+		PopupAutoHideSeconds: 0,
 
 		EnableAntigravity: true,
 		AgyCommand:        "agy",
@@ -98,11 +142,9 @@ func Default() Config {
 		AgyRetries:        2,
 
 		EnableCodex:       true,
-		CodexSessionsDir:  filepath.Join(home, ".codex", "sessions"),
 		CodexMaxScanFiles: 20,
 
 		EnableClaudeCode:       true,
-		ClaudeProjectsDir:      filepath.Join(home, ".claude", "projects"),
 		ClaudeCodeMaxScanFiles: 30,
 
 		EnableDeepSeek:   true,
@@ -152,12 +194,16 @@ func Path() string {
 
 // Load reads config.json if present, otherwise creates it with defaults.
 func Load() (Config, error) {
+	return LoadFrom(Path())
+}
+
+// LoadFrom reads a config JSON file (stripping UTF-8 BOM if present).
+func LoadFrom(p string) (Config, error) {
 	cfg := Default()
-	p := Path()
 	data, err := os.ReadFile(p)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			_ = Save(cfg)
+			_ = SaveTo(p, cfg)
 			return cfg, nil
 		}
 		return cfg, err
@@ -171,17 +217,41 @@ func Load() (Config, error) {
 	return cfg, nil
 }
 
-// Save writes cfg to config.json.
+// Save writes cfg to config.json while preserving any unknown fields from newer versions.
 func Save(cfg Config) error {
+	return SaveTo(Path(), cfg)
+}
+
+// SaveTo merges cfg into an existing JSON file (if valid) so unknown/future keys are never dropped.
+func SaveTo(p string, cfg Config) error {
 	cfg.normalize()
-	if err := os.MkdirAll(Dir(), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return err
 	}
-	data, err := json.MarshalIndent(cfg, "", "  ")
+
+	rawCfg, err := json.Marshal(cfg)
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(Path(), data, 0o644)
+	var updated map[string]any
+	if err := json.Unmarshal(rawCfg, &updated); err != nil {
+		return err
+	}
+
+	merged := make(map[string]any, len(updated))
+	if existingData, err := os.ReadFile(p); err == nil {
+		existingData = bytes.TrimPrefix(existingData, []byte{0xEF, 0xBB, 0xBF})
+		_ = json.Unmarshal(existingData, &merged)
+	}
+	for k, v := range updated {
+		merged[k] = v
+	}
+
+	data, err := json.MarshalIndent(merged, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(p, data, 0o644)
 }
 
 func (c *Config) normalize() {
@@ -207,14 +277,8 @@ func (c *Config) normalize() {
 	if c.AgyRetries < 0 {
 		c.AgyRetries = 0
 	}
-	if c.CodexSessionsDir == "" {
-		c.CodexSessionsDir = def.CodexSessionsDir
-	}
 	if c.CodexMaxScanFiles <= 0 {
 		c.CodexMaxScanFiles = def.CodexMaxScanFiles
-	}
-	if c.ClaudeProjectsDir == "" {
-		c.ClaudeProjectsDir = def.ClaudeProjectsDir
 	}
 	if c.ClaudeCodeMaxScanFiles <= 0 {
 		c.ClaudeCodeMaxScanFiles = def.ClaudeCodeMaxScanFiles

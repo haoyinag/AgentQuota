@@ -41,6 +41,19 @@
 ### 方式 1：直接下载预编译包（推荐）
 前往 [GitHub Releases](https://github.com/haoyinag/AgentQuota/releases) 下载对应平台的可执行文件，双击运行即可（Windows 无需安装任何运行时）。
 
+> **安装与升级建议（避免多路径旧版冲突）**：
+> - 推荐将程序固定存放在单一目录（如 `D:\Tools\agent-quota\agent-quota.exe`）或使用 [Scoop 清单](packaging/scoop/agent-quota.json) 原地覆盖升级；
+> - 若启动新版时提示已有旧实例在运行，可先右键托盘退出旧进程，或直接执行 `agent-quota.exe --replace` 自动接管旧进程；
+> - 若已开启开机自启，程序每次启动时会自动将自启路径对齐到当前可执行文件位置。
+
+### 常用 CLI 命令
+```powershell
+agent-quota --doctor        # 校验 config.json、列出活跃数据源并试跑 custom_providers
+agent-quota --once          # 拉取一次配额摘要并退出
+agent-quota --once --json   # 输出兼容 Waybar / SwiftBar / tmux 的标准 JSON
+agent-quota --replace       # 结束正在运行的旧实例并切换为当前路径的新版本
+```
+
 ### 方式 2：从源码构建
 需要 Go 1.24+：
 ```powershell
@@ -70,14 +83,25 @@ go build -ldflags "-s -w" -o dist/agent-quota ./cmd/agent-quota
   "remote_refresh_seconds": 60,
   "warn_threshold_percent": 50,
   "crit_threshold_percent": 20,
+  "enable_notifications": true,
+  "popup_trigger": "hover",
+  "popup_auto_hide_seconds": 0,
   "enable_antigravity": true,
   "enable_codex": true,
   "enable_claude_code": true,
   "enable_deepseek": true,
   "deepseek_api_key": "",
+  "balance_accounts": [],
   "custom_providers": []
 }
 ```
+
+- **`popup_trigger`**：`"hover"`（默认，悬停即看）或 `"click"`（左键点击托盘图标展示，避免鼠标路过误触）。
+- **`popup_auto_hide_seconds`**：设为正整数（如 `5`）时，在点击展示模式下光标移出弹窗且停留在总览页超过指定秒数自动隐藏（光标在窗内或查看详情/`?`/`!` 时自动暂停倒计时）；默认 `0` 表示手动点外部/按 `Esc` 关闭。
+- **修改配置后热生效**：无需退出重启，右键托盘图标点击 **「重载配置」** 即可。
+
+### 一句话让你的 AI Agent 自动接入新平台
+不想手写脚本和 JSON？直接参考 [docs/agent-setup-prompt.md](docs/agent-setup-prompt.md) 复制一句话发给任意 Coding Agent，配合内置自检命令 `agent-quota --doctor` 即可自动探测、写入配置并校验通过。
 
 ### 自定义 Provider 示例
 在 `custom_providers` 中配置任意外部命令，只要向 stdout 输出符合 `model.Snapshot` 结构的 JSON 即可接入：
