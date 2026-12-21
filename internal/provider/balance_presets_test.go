@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/haoyinag/agent-quota/internal/config"
 	"github.com/haoyinag/agent-quota/internal/model"
 )
 
@@ -86,5 +87,45 @@ func TestOneAPIFetch(t *testing.T) {
 	b := snap.Groups[0].Buckets[0]
 	if b.Currency != "USD" || !almostEqual(b.Balance, 37.50) {
 		t.Fatalf("unexpected oneapi bucket: %+v", b)
+	}
+}
+
+func TestNewBalanceAccountDisambiguation(t *testing.T) {
+	ds := NewBalanceAccount(config.BalanceAccountConfig{
+		Provider: "deepseek",
+		Label:    "公司",
+		APIKey:   "sk-company-1234",
+	})
+	if ds == nil || ds.ID() != "deepseek:公司" {
+		t.Fatalf("unexpected labeled deepseek provider: %v", ds)
+	}
+
+	dsFallback := NewBalanceAccount(config.BalanceAccountConfig{
+		Provider: "deepseek",
+		APIKey:   "sk-personal-9f2a",
+	})
+	if dsFallback == nil || dsFallback.ID() != "deepseek:9f2a" {
+		t.Fatalf("unexpected fallback deepseek provider ID: %v", dsFallback)
+	}
+
+	oa := NewBalanceAccount(config.BalanceAccountConfig{
+		Provider: "oneapi",
+		APIKey:   "sk-oa-8888",
+		Endpoint: "https://relay.example.com/prefix?token=secret",
+	})
+	if oa == nil || oa.ID() != "oneapi:relay-example-com" {
+		t.Fatalf("unexpected oneapi host fallback ID: %v", oa)
+	}
+	if hint := sanitizeSourceHint("https://relay.example.com/prefix?token=secret"); hint != "https://relay.example.com" {
+		t.Fatalf("expected sanitized hint without path/query, got %q", hint)
+	}
+
+	disabled := false
+	if p := NewBalanceAccount(config.BalanceAccountConfig{
+		Provider: "deepseek",
+		APIKey:   "sk-disabled",
+		Enabled:  &disabled,
+	}); p != nil {
+		t.Fatalf("disabled account should return nil")
 	}
 }

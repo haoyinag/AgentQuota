@@ -69,6 +69,11 @@ func main() {
 			cfg.OneAPICurrency,
 		))
 	}
+	for _, acctCfg := range cfg.BalanceAccounts {
+		if p := provider.NewBalanceAccount(acctCfg); p != nil {
+			candidates = append(candidates, p)
+		}
+	}
 	for _, customCfg := range cfg.CustomProviders {
 		candidates = append(candidates, provider.NewCustom(customCfg))
 	}

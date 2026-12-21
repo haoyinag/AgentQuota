@@ -11,6 +11,22 @@ import (
 
 const AppName = "agent-quota"
 
+// BalanceAccountConfig defines an additional balance-platform account or gateway instance.
+// It enables monitoring multiple accounts/endpoints of the same provider side by side.
+type BalanceAccountConfig struct {
+	Provider string `json:"provider"`           // "deepseek" | "openrouter" | "moonshot" | "siliconflow" | "oneapi"
+	Label    string `json:"label,omitempty"`    // Optional display alias (e.g. "公司", "个人", "A站")
+	APIKey   string `json:"api_key,omitempty"`
+	Endpoint string `json:"endpoint,omitempty"` // Full API URL; for "oneapi", base URL
+	Currency string `json:"currency,omitempty"` // Only used by "oneapi" (default "USD")
+	Enabled  *bool  `json:"enabled,omitempty"`  // Defaults to true when omitted
+}
+
+// IsEnabled returns true when Enabled is nil or true.
+func (c BalanceAccountConfig) IsEnabled() bool {
+	return c.Enabled == nil || *c.Enabled
+}
+
 // CustomProviderConfig defines an external command that outputs a model.Snapshot JSON.
 type CustomProviderConfig struct {
 	ID             string   `json:"id"`
@@ -63,6 +79,7 @@ type Config struct {
 	OneAPIKey      string `json:"oneapi_api_key,omitempty"`
 	OneAPICurrency string `json:"oneapi_currency,omitempty"`
 
+	BalanceAccounts []BalanceAccountConfig `json:"balance_accounts,omitempty"`
 	CustomProviders []CustomProviderConfig `json:"custom_providers,omitempty"`
 }
 

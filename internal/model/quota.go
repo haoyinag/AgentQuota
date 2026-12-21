@@ -68,6 +68,10 @@ type Group struct {
 type Snapshot struct {
 	ProviderID   string    `json:"provider_id"`
 	ProviderName string    `json:"provider_name"`
+	ProviderType string    `json:"provider_type,omitempty"` // Logical platform/vendor type (e.g. "deepseek", "oneapi", "codex")
+	SourceTag    string    `json:"source_tag,omitempty"`    // Billing/access badge (e.g. "订阅", "CLI", "API", "中转")
+	AccountLabel string    `json:"account_label,omitempty"` // Disambiguation label (e.g. "公司", "个人", "...8f2a")
+	SourceHint   string    `json:"source_hint,omitempty"`   // Sanitized data source hint for detail view (never includes secrets)
 	Groups       []Group   `json:"groups"`
 	FetchedAt    time.Time `json:"fetched_at"`
 	Err          string    `json:"err,omitempty"`

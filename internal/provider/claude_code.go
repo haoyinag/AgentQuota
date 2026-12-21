@@ -99,6 +99,9 @@ func (p *ClaudeCodeProvider) Fetch(ctx context.Context) (model.Snapshot, error) 
 	return model.Snapshot{
 		ProviderID:   p.ID(),
 		ProviderName: p.Name(),
+		ProviderType: "claude-code",
+		SourceTag:    "CLI",
+		SourceHint:   p.ProjectsDir,
 		Groups: []model.Group{
 			{
 				ID:          "claude-code",

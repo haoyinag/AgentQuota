@@ -6,27 +6,92 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
+	"github.com/haoyinag/agent-quota/internal/config"
 	"github.com/haoyinag/agent-quota/internal/model"
 )
+
+func sanitizeSourceHint(rawURL string) string {
+	u, err := url.Parse(strings.TrimSpace(rawURL))
+	if err != nil || u.Host == "" {
+		return ""
+	}
+	if u.Scheme != "" {
+		return u.Scheme + "://" + u.Host
+	}
+	return u.Host
+}
+
+func fallbackAccountLabel(apiKey, rawURL string, preferHost bool) string {
+	if preferHost {
+		if u, err := url.Parse(strings.TrimSpace(rawURL)); err == nil && u.Host != "" {
+			return u.Host
+		}
+	}
+	k := strings.TrimSpace(apiKey)
+	if len(k) >= 4 {
+		return "..." + k[len(k)-4:]
+	}
+	if k != "" {
+		return "..." + k
+	}
+	return "extra"
+}
+
+func slugifyAccountID(baseType, label string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(strings.TrimSpace(label)) {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			b.WriteRune(r)
+		} else if r == '-' || r == '_' || r == '.' || r == ' ' {
+			b.WriteByte('-')
+		}
+	}
+	slug := strings.Trim(b.String(), "-")
+	if slug == "" {
+		slug = "acct"
+	}
+	return baseType + ":" + slug
+}
 
 // BalanceParser converts raw HTTP response body into one or more currency buckets.
 type BalanceParser func(body []byte) ([]model.Bucket, error)
 
 // HTTPBalanceProvider is a reusable preset engine for official balance APIs.
 type HTTPBalanceProvider struct {
-	id        string
-	name      string
-	shortName string
-	apiKey    string
-	endpoint  string
-	parse     BalanceParser
-	Client    *http.Client
-	NowFunc   func() time.Time
+	id           string
+	providerType string
+	name         string
+	shortName    string
+	sourceTag    string
+	accountLabel string
+	apiKey       string
+	endpoint     string
+	parse        BalanceParser
+	Client       *http.Client
+	NowFunc      func() time.Time
+}
+
+// WithAccount assigns an instance-specific disambiguation label and derived provider ID.
+func (p *HTTPBalanceProvider) WithAccount(label string) *HTTPBalanceProvider {
+	lbl := strings.TrimSpace(label)
+	if lbl == "" {
+		lbl = fallbackAccountLabel(p.apiKey, p.endpoint, false)
+	}
+	baseType := p.providerType
+	if baseType == "" {
+		baseType = p.id
+	}
+	p.providerType = baseType
+	p.accountLabel = lbl
+	p.id = slugifyAccountID(baseType, lbl)
+	return p
 }
 
 func (p *HTTPBalanceProvider) ID() string       { return p.id }
@@ -34,24 +99,54 @@ func (p *HTTPBalanceProvider) Name() string     { return p.name }
 func (p *HTTPBalanceProvider) Kind() SourceKind { return SourceRemote }
 func (p *HTTPBalanceProvider) Available() bool  { return p.apiKey != "" && p.endpoint != "" }
 
+func (p *HTTPBalanceProvider) baseType() string {
+	if p.providerType != "" {
+		return p.providerType
+	}
+	return p.id
+}
+
 func (p *HTTPBalanceProvider) Fetch(ctx context.Context) (model.Snapshot, error) {
 	nowFn := time.Now
 	if p.NowFunc != nil {
 		nowFn = p.NowFunc
 	}
 	now := nowFn()
+	hint := sanitizeSourceHint(p.endpoint)
 
 	body, err := p.doGet(ctx, p.endpoint)
 	if err != nil {
-		return model.Snapshot{ProviderID: p.id, ProviderName: p.name, FetchedAt: now, Err: err.Error()}, err
+		return model.Snapshot{
+			ProviderID:   p.id,
+			ProviderName: p.name,
+			ProviderType: p.baseType(),
+			SourceTag:    p.sourceTag,
+			AccountLabel: p.accountLabel,
+			SourceHint:   hint,
+			FetchedAt:    now,
+			Err:          err.Error(),
+		}, err
 	}
 	buckets, err := p.parse(body)
 	if err != nil {
-		return model.Snapshot{ProviderID: p.id, ProviderName: p.name, FetchedAt: now, Err: err.Error()}, err
+		return model.Snapshot{
+			ProviderID:   p.id,
+			ProviderName: p.name,
+			ProviderType: p.baseType(),
+			SourceTag:    p.sourceTag,
+			AccountLabel: p.accountLabel,
+			SourceHint:   hint,
+			FetchedAt:    now,
+			Err:          err.Error(),
+		}, err
 	}
 	return model.Snapshot{
 		ProviderID:   p.id,
 		ProviderName: p.name,
+		ProviderType: p.baseType(),
+		SourceTag:    p.sourceTag,
+		AccountLabel: p.accountLabel,
+		SourceHint:   hint,
 		Groups: []model.Group{
 			{
 				ID:        p.id,
@@ -105,11 +200,13 @@ func NewOpenRouter(apiKey, endpoint string) *HTTPBalanceProvider {
 		endpoint = "https://openrouter.ai/api/v1/credits"
 	}
 	return &HTTPBalanceProvider{
-		id:        "openrouter",
-		name:      "OpenRouter",
-		shortName: "OpenRouter",
-		apiKey:    resolveKey(apiKey, "OPENROUTER_API_KEY"),
-		endpoint:  strings.TrimSpace(endpoint),
+		id:           "openrouter",
+		providerType: "openrouter",
+		name:         "OpenRouter",
+		shortName:    "OpenRouter",
+		sourceTag:    "API",
+		apiKey:       resolveKey(apiKey, "OPENROUTER_API_KEY"),
+		endpoint:     strings.TrimSpace(endpoint),
 		parse: func(body []byte) ([]model.Bucket, error) {
 			var resp struct {
 				Data struct {
@@ -150,11 +247,13 @@ func NewMoonshot(apiKey, endpoint string) *HTTPBalanceProvider {
 		endpoint = "https://api.moonshot.cn/v1/users/me/balance"
 	}
 	return &HTTPBalanceProvider{
-		id:        "moonshot",
-		name:      "Moonshot (Kimi)",
-		shortName: "Kimi",
-		apiKey:    resolveKey(apiKey, "MOONSHOT_API_KEY"),
-		endpoint:  strings.TrimSpace(endpoint),
+		id:           "moonshot",
+		providerType: "moonshot",
+		name:         "Moonshot (Kimi)",
+		shortName:    "Kimi",
+		sourceTag:    "API",
+		apiKey:       resolveKey(apiKey, "MOONSHOT_API_KEY"),
+		endpoint:     strings.TrimSpace(endpoint),
 		parse: func(body []byte) ([]model.Bucket, error) {
 			var resp struct {
 				Status bool `json:"status"`
@@ -193,11 +292,13 @@ func NewSiliconFlow(apiKey, endpoint string) *HTTPBalanceProvider {
 		endpoint = "https://api.siliconflow.cn/v1/user/info"
 	}
 	return &HTTPBalanceProvider{
-		id:        "siliconflow",
-		name:      "SiliconFlow",
-		shortName: "Silicon",
-		apiKey:    resolveKey(apiKey, "SILICONFLOW_API_KEY"),
-		endpoint:  strings.TrimSpace(endpoint),
+		id:           "siliconflow",
+		providerType: "siliconflow",
+		name:         "SiliconFlow",
+		shortName:    "Silicon",
+		sourceTag:    "API",
+		apiKey:       resolveKey(apiKey, "SILICONFLOW_API_KEY"),
+		endpoint:     strings.TrimSpace(endpoint),
 		parse: func(body []byte) ([]model.Bucket, error) {
 			var resp struct {
 				Data struct {
@@ -229,11 +330,13 @@ func NewSiliconFlow(apiKey, endpoint string) *HTTPBalanceProvider {
 
 // OneAPIProvider queries OpenAI-compatible billing endpoints used by One-API / New-API gateways.
 type OneAPIProvider struct {
-	BaseURL  string
-	APIKey   string
-	Currency string
-	Client   *http.Client
-	NowFunc  func() time.Time
+	id           string
+	AccountLabel string
+	BaseURL      string
+	APIKey       string
+	Currency     string
+	Client       *http.Client
+	NowFunc      func() time.Time
 }
 
 func NewOneAPI(baseURL, apiKey, currency string) *OneAPIProvider {
@@ -244,6 +347,7 @@ func NewOneAPI(baseURL, apiKey, currency string) *OneAPIProvider {
 		currency = "USD"
 	}
 	return &OneAPIProvider{
+		id:       "oneapi",
 		BaseURL:  strings.TrimRight(strings.TrimSpace(baseURL), "/"),
 		APIKey:   resolveKey(apiKey, "ONEAPI_API_KEY"),
 		Currency: strings.ToUpper(strings.TrimSpace(currency)),
@@ -252,7 +356,23 @@ func NewOneAPI(baseURL, apiKey, currency string) *OneAPIProvider {
 	}
 }
 
-func (p *OneAPIProvider) ID() string       { return "oneapi" }
+// WithAccount assigns an instance-specific disambiguation label and derived provider ID.
+func (p *OneAPIProvider) WithAccount(label string) *OneAPIProvider {
+	lbl := strings.TrimSpace(label)
+	if lbl == "" {
+		lbl = fallbackAccountLabel(p.APIKey, p.BaseURL, true)
+	}
+	p.AccountLabel = lbl
+	p.id = slugifyAccountID("oneapi", lbl)
+	return p
+}
+
+func (p *OneAPIProvider) ID() string {
+	if p.id != "" {
+		return p.id
+	}
+	return "oneapi"
+}
 func (p *OneAPIProvider) Name() string     { return "One-API Gateway" }
 func (p *OneAPIProvider) Kind() SourceKind { return SourceRemote }
 func (p *OneAPIProvider) Available() bool  { return p.BaseURL != "" && p.APIKey != "" }
@@ -263,27 +383,40 @@ func (p *OneAPIProvider) Fetch(ctx context.Context) (model.Snapshot, error) {
 		nowFn = p.NowFunc
 	}
 	now := nowFn()
+	hint := sanitizeSourceHint(p.BaseURL)
+	errSnap := func(err error) model.Snapshot {
+		return model.Snapshot{
+			ProviderID:   p.ID(),
+			ProviderName: p.Name(),
+			ProviderType: "oneapi",
+			SourceTag:    "中转",
+			AccountLabel: p.AccountLabel,
+			SourceHint:   hint,
+			FetchedAt:    now,
+			Err:          err.Error(),
+		}
+	}
 
 	subBody, err := p.get(ctx, p.BaseURL+"/v1/dashboard/billing/subscription")
 	if err != nil {
-		return model.Snapshot{ProviderID: p.ID(), ProviderName: p.Name(), FetchedAt: now, Err: err.Error()}, err
+		return errSnap(err), err
 	}
 	var sub struct {
 		HardLimitUSD float64 `json:"hard_limit_usd"`
 	}
 	if err := json.Unmarshal(subBody, &sub); err != nil {
-		return model.Snapshot{ProviderID: p.ID(), ProviderName: p.Name(), FetchedAt: now, Err: err.Error()}, err
+		return errSnap(err), err
 	}
 
 	usageBody, err := p.get(ctx, p.BaseURL+"/v1/dashboard/billing/usage")
 	if err != nil {
-		return model.Snapshot{ProviderID: p.ID(), ProviderName: p.Name(), FetchedAt: now, Err: err.Error()}, err
+		return errSnap(err), err
 	}
 	var usage struct {
 		TotalUsage float64 `json:"total_usage"` // OpenAI billing returns cents (1/100 USD)
 	}
 	if err := json.Unmarshal(usageBody, &usage); err != nil {
-		return model.Snapshot{ProviderID: p.ID(), ProviderName: p.Name(), FetchedAt: now, Err: err.Error()}, err
+		return errSnap(err), err
 	}
 
 	rem := sub.HardLimitUSD - (usage.TotalUsage / 100.0)
@@ -294,9 +427,13 @@ func (p *OneAPIProvider) Fetch(ctx context.Context) (model.Snapshot, error) {
 	return model.Snapshot{
 		ProviderID:   p.ID(),
 		ProviderName: p.Name(),
+		ProviderType: "oneapi",
+		SourceTag:    "中转",
+		AccountLabel: p.AccountLabel,
+		SourceHint:   hint,
 		Groups: []model.Group{
 			{
-				ID:        "oneapi",
+				ID:        p.ID(),
 				Name:      "One-API Gateway",
 				ShortName: "OneAPI",
 				Buckets: []model.Bucket{
@@ -319,6 +456,47 @@ func (p *OneAPIProvider) Fetch(ctx context.Context) (model.Snapshot, error) {
 		},
 		FetchedAt: now,
 	}, nil
+}
+
+// NewBalanceAccount builds a balance Provider instance from a BalanceAccountConfig entry.
+// Unlike single-field defaults, balance_accounts entries do not implicitly inherit global env keys.
+func NewBalanceAccount(cfg config.BalanceAccountConfig) Provider {
+	if !cfg.IsEnabled() {
+		return nil
+	}
+	key := strings.TrimSpace(cfg.APIKey)
+	if key == "" {
+		return nil
+	}
+	switch strings.ToLower(strings.TrimSpace(cfg.Provider)) {
+	case "deepseek":
+		p := NewDeepSeek(key, cfg.Endpoint)
+		p.APIKey = key
+		return p.WithAccount(cfg.Label)
+	case "openrouter":
+		p := NewOpenRouter(key, cfg.Endpoint)
+		p.apiKey = key
+		return p.WithAccount(cfg.Label)
+	case "moonshot", "kimi":
+		p := NewMoonshot(key, cfg.Endpoint)
+		p.apiKey = key
+		return p.WithAccount(cfg.Label)
+	case "siliconflow":
+		p := NewSiliconFlow(key, cfg.Endpoint)
+		p.apiKey = key
+		return p.WithAccount(cfg.Label)
+	case "oneapi", "newapi", "one-api", "new-api":
+		baseURL := strings.TrimRight(strings.TrimSpace(cfg.Endpoint), "/")
+		if baseURL == "" {
+			return nil
+		}
+		p := NewOneAPI(baseURL, key, cfg.Currency)
+		p.BaseURL = baseURL
+		p.APIKey = key
+		return p.WithAccount(cfg.Label)
+	default:
+		return nil
+	}
 }
 
 func (p *OneAPIProvider) get(ctx context.Context, url string) ([]byte, error) {

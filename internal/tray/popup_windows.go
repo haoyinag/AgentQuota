@@ -92,13 +92,11 @@ const (
 	timerHoverCheck  = 1
 )
 
-type popupPanel int
-
-const (
-	panelNone popupPanel = iota
-	panelInfo
-	panelError
-)
+type popupItemHit struct {
+	providerID string
+	groupID    string
+	rc         rect
+}
 
 type rect struct {
 	Left, Top, Right, Bottom int32
@@ -152,7 +150,11 @@ type DetailPopup struct {
 	hoverAnchor point
 	lastHoverAt time.Time
 	pinned      bool
-	activePanel popupPanel
+	view        popupViewState
+
+	hoverProviderID string
+	hoverGroupID    string
+	itemHits        []popupItemHit
 
 	hwnd        uintptr
 	arrowCursor uintptr
@@ -180,6 +182,7 @@ func (p *DetailPopup) Update(snapshots []model.Snapshot, updatedAt time.Time) {
 	p.mu.Lock()
 	p.snapshots = snapshots
 	p.updatedAt = updatedAt
+	p.view.ReconcileSnapshots(snapshots)
 	p.mu.Unlock()
 	if p.hwnd != 0 {
 		procPostMessageW.Call(p.hwnd, wmUserRefresh, 0, 0)
@@ -282,11 +285,18 @@ func popupWndProc(hwnd uintptr, message uint32, wParam, lParam uintptr) uintptr 
 	}
 
 	switch message {
+	case wmMouseMove:
+		x := int32(int16(lParam & 0xFFFF))
+		y := int32(int16((lParam >> 16) & 0xFFFF))
+		if p.updateHoverItem(x, y) {
+			procInvalidateRect.Call(hwnd, 0, 1)
+		}
+		return 0
 	case wmSetCursor:
 		var pt point
 		procGetCursorPos.Call(uintptr(unsafe.Pointer(&pt)))
 		procScreenToClient.Call(hwnd, uintptr(unsafe.Pointer(&pt)))
-		if p.hitTestHeaderButton(pt.X, pt.Y) != panelNone && p.handCursor != 0 {
+		if p.isInteractivePoint(pt.X, pt.Y) && p.handCursor != 0 {
 			procSetCursor.Call(p.handCursor)
 			return 1
 		}
@@ -297,14 +307,7 @@ func popupWndProc(hwnd uintptr, message uint32, wParam, lParam uintptr) uintptr 
 	case wmLButtonDown:
 		x := int32(int16(lParam & 0xFFFF))
 		y := int32(int16((lParam >> 16) & 0xFFFF))
-		if target := p.hitTestHeaderButton(x, y); target != panelNone {
-			p.mu.Lock()
-			if p.activePanel == target {
-				p.activePanel = panelNone
-			} else {
-				p.activePanel = target
-			}
-			p.mu.Unlock()
+		if p.handleClick(x, y) {
 			p.repositionAndShow(false)
 			procInvalidateRect.Call(hwnd, 0, 1)
 			return 0
@@ -380,7 +383,10 @@ func (p *DetailPopup) hideNow(hwnd uintptr) {
 	procShowWindow.Call(hwnd, swHide)
 	p.mu.Lock()
 	p.pinned = false
-	p.activePanel = panelNone
+	p.view.Reset()
+	p.hoverProviderID = ""
+	p.hoverGroupID = ""
+	p.itemHits = nil
 	p.mu.Unlock()
 }
 
@@ -420,6 +426,10 @@ func (p *DetailPopup) checkHoverLeave(hwnd uintptr) {
 	p.hideNow(hwnd)
 }
 
+func (p *DetailPopup) backBtnRect() rect {
+	return rect{14, 12, 82, 34}
+}
+
 func (p *DetailPopup) helpBtnRect() rect {
 	return rect{124, 15, 142, 33}
 }
@@ -441,24 +451,78 @@ func (p *DetailPopup) hasErrorsLocked() bool {
 	return false
 }
 
-func (p *DetailPopup) hitTestHeaderButton(x, y int32) popupPanel {
+func (p *DetailPopup) hitTestHeaderButtonLocked(x, y int32) popupViewKind {
 	if ptInRect(x, y, p.helpBtnRect()) {
-		return panelInfo
+		return viewInfo
 	}
-	p.mu.RLock()
-	hasErr := p.hasErrorsLocked()
-	p.mu.RUnlock()
-	if hasErr && ptInRect(x, y, p.errBtnRect()) {
-		return panelError
+	if p.hasErrorsLocked() && ptInRect(x, y, p.errBtnRect()) {
+		return viewError
 	}
-	return panelNone
+	return viewList
 }
 
-func formatInfoDescription(desc string) string {
-	d := strings.TrimSpace(desc)
-	d = strings.Replace(d, "Models within this group:", "包含模型：", 1)
-	d = strings.Replace(d, "Plan:", "订阅方案：", 1)
-	return d
+func (p *DetailPopup) hitTestItemLocked(x, y int32) (string, string, bool) {
+	if p.view.kind != viewList {
+		return "", "", false
+	}
+	for _, hit := range p.itemHits {
+		if ptInRect(x, y, hit.rc) {
+			return hit.providerID, hit.groupID, true
+		}
+	}
+	return "", "", false
+}
+
+func (p *DetailPopup) updateHoverItem(x, y int32) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	pid, gid, ok := p.hitTestItemLocked(x, y)
+	if !ok {
+		pid, gid = "", ""
+	}
+	if p.hoverProviderID == pid && p.hoverGroupID == gid {
+		return false
+	}
+	p.hoverProviderID = pid
+	p.hoverGroupID = gid
+	return true
+}
+
+func (p *DetailPopup) isInteractivePoint(x, y int32) bool {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	if p.view.kind == viewDetail && ptInRect(x, y, p.backBtnRect()) {
+		return true
+	}
+	if p.hitTestHeaderButtonLocked(x, y) != viewList {
+		return true
+	}
+	_, _, ok := p.hitTestItemLocked(x, y)
+	return ok
+}
+
+func (p *DetailPopup) handleClick(x, y int32) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.view.kind == viewDetail && ptInRect(x, y, p.backBtnRect()) {
+		p.view.BackToList()
+		p.hoverProviderID = ""
+		p.hoverGroupID = ""
+		return true
+	}
+	if target := p.hitTestHeaderButtonLocked(x, y); target != viewList {
+		p.view.ToggleHeader(target)
+		p.hoverProviderID = ""
+		p.hoverGroupID = ""
+		return true
+	}
+	if pid, gid, ok := p.hitTestItemLocked(x, y); ok {
+		p.view.OpenDetail(pid, gid)
+		p.hoverProviderID = ""
+		p.hoverGroupID = ""
+		return true
+	}
+	return false
 }
 
 func (p *DetailPopup) buildInfoLinesLocked() []string {
@@ -469,11 +533,11 @@ func (p *DetailPopup) buildInfoLinesLocked() []string {
 			if desc == "" {
 				continue
 			}
-			lines = append(lines, formatGroupHeading(s, g)+" · "+desc)
+			lines = append(lines, formatGroupHeadingWithContext(p.snapshots, s, g)+" · "+desc)
 		}
 	}
 	if len(lines) == 0 {
-		lines = append(lines, "右键托盘图标可立即刷新或打开配置目录，悬停查看实时配额。")
+		lines = append(lines, "点击任意条目可查看详情；右键托盘图标可立即刷新或打开配置目录。")
 	}
 	return lines
 }
@@ -482,7 +546,11 @@ func (p *DetailPopup) buildErrorLinesLocked() []string {
 	var lines []string
 	for _, s := range p.snapshots {
 		if s.Err != "" {
-			lines = append(lines, fmt.Sprintf("%s: %s", s.ProviderName, s.Err))
+			name := s.ProviderName
+			if lbl := strings.TrimSpace(s.AccountLabel); lbl != "" {
+				name += " · " + lbl
+			}
+			lines = append(lines, fmt.Sprintf("%s: %s", name, s.Err))
 		}
 	}
 	return lines
@@ -507,24 +575,33 @@ func estimateWrappedLines(text string, maxChars int) int32 {
 	return lines
 }
 
-func (p *DetailPopup) panelHeightLocked() int32 {
-	var lines []string
-	switch p.activePanel {
-	case panelInfo:
-		lines = p.buildInfoLinesLocked()
-	case panelError:
-		lines = p.buildErrorLinesLocked()
-	default:
-		return 0
-	}
+func calcBoxHeight(lines []string) int32 {
 	if len(lines) == 0 {
 		return 0
 	}
-	h := int32(28) // header + top/bottom padding
+	h := int32(28)
 	for _, line := range lines {
 		h += estimateWrappedLines(line, 44)*16 + 4
 	}
 	return h + 10
+}
+
+func (p *DetailPopup) panelHeightLocked() int32 {
+	switch p.view.kind {
+	case viewInfo:
+		return calcBoxHeight(p.buildInfoLinesLocked())
+	case viewError:
+		return calcBoxHeight(p.buildErrorLinesLocked())
+	case viewDetail:
+		s, g, ok := findSnapshotGroup(p.snapshots, p.view.detailProviderID, p.view.detailGroupID)
+		if !ok {
+			return 0
+		}
+		metaLines := buildDetailMetaLines(s, g, time.Now())
+		return 28 + int32(len(g.Buckets))*24 + 8 + calcBoxHeight(metaLines)
+	default:
+		return 0
+	}
 }
 
 func (p *DetailPopup) calcHeight() int32 {
@@ -551,7 +628,7 @@ func (p *DetailPopup) calcHeight() int32 {
 	listH += 14
 
 	h := listH
-	if p.activePanel != panelNone {
+	if p.view.kind != viewList {
 		panelH := int32(52) + p.panelHeightLocked() + 14
 		if panelH > h {
 			h = panelH
@@ -655,21 +732,27 @@ func (p *DetailPopup) paint(hwnd uintptr) {
 	updatedAt := p.updatedAt
 	warnPct := p.warnPct
 	critPct := p.critPct
-	activePanel := p.activePanel
+	view := p.view
+	hoverPID := p.hoverProviderID
+	hoverGID := p.hoverGroupID
 	hasErr := p.hasErrorsLocked()
 	infoLines := p.buildInfoLinesLocked()
 	errLines := p.buildErrorLinesLocked()
 	p.mu.RUnlock()
 
-	procSelectObject.Call(hdc, fontTitle)
-	procSetTextColor.Call(hdc, rgb(244, 244, 245))
-	drawText(hdc, "Agent Quota", rect{16, 12, 120, 36}, dtLeft|dtSingleLine|dtVCenter)
+	if view.kind == viewDetail {
+		drawBadgeButton(hdc, fontSmall, "← 返回", p.backBtnRect(), rgb(39, 39, 46), rgb(228, 228, 231))
+	} else {
+		procSelectObject.Call(hdc, fontTitle)
+		procSetTextColor.Call(hdc, rgb(244, 244, 245))
+		drawText(hdc, "Agent Quota", rect{16, 12, 120, 36}, dtLeft|dtSingleLine|dtVCenter)
+	}
 
 	// Header "?" info button
 	helpRc := p.helpBtnRect()
 	helpBg := rgb(39, 39, 42)
 	helpFg := rgb(161, 161, 170)
-	if activePanel == panelInfo {
+	if view.kind == viewInfo {
 		helpBg = rgb(37, 99, 235)
 		helpFg = rgb(255, 255, 255)
 	}
@@ -680,7 +763,7 @@ func (p *DetailPopup) paint(hwnd uintptr) {
 		errRc := p.errBtnRect()
 		errBg := rgb(127, 29, 29)
 		errFg := rgb(252, 165, 165)
-		if activePanel == panelError {
+		if view.kind == viewError {
 			errBg = rgb(220, 38, 38)
 			errFg = rgb(255, 255, 255)
 		}
@@ -701,14 +784,53 @@ func (p *DetailPopup) paint(hwnd uintptr) {
 	procDeleteObject.Call(divBrush)
 
 	y := int32(52)
-	if activePanel == panelInfo {
+	if view.kind == viewInfo {
 		drawDetailBox(hdc, fontSmall, "说明（再次点击 ? 返回）", infoLines, y, w, rgb(32, 34, 42), rgb(63, 72, 94), rgb(147, 197, 253), rgb(212, 212, 216))
 		return
 	}
-	if activePanel == panelError {
+	if view.kind == viewError {
 		drawDetailBox(hdc, fontSmall, "当前问题（再次点击 ! 返回）", errLines, y, w, rgb(48, 22, 24), rgb(127, 29, 29), rgb(252, 165, 165), rgb(254, 202, 202))
 		return
 	}
+	if view.kind == viewDetail {
+		if s, g, ok := findSnapshotGroup(snaps, view.detailProviderID, view.detailGroupID); ok {
+			title := formatGroupHeadingWithContext(snaps, s, g)
+			if s.Stale {
+				title += " (缓存)"
+			}
+			badge := resolveSourceBadge(s)
+			titleRight := w - 16
+			if badge != "" {
+				badgeRc := rect{w - 58, y + 1, w - 16, y + 19}
+				drawBadgeButton(hdc, fontSmall, badge, badgeRc, rgb(39, 39, 48), rgb(161, 161, 170))
+				titleRight = w - 64
+			}
+			procSelectObject.Call(hdc, fontGroup)
+			procSetTextColor.Call(hdc, rgb(244, 244, 245))
+			drawText(hdc, title, rect{16, y, titleRight, y + 22}, dtLeft|dtSingleLine|dtVCenter|dtEndEllipsis)
+			y += 28
+
+			for _, b := range g.Buckets {
+				p.drawBucketRow(hdc, fontBody, fontSmall, b, y, w, warnPct, critPct)
+				y += 24
+			}
+			y += 8
+
+			metaLines := buildDetailMetaLines(s, g, time.Now())
+			boxBg := rgb(32, 34, 42)
+			boxBorder := rgb(63, 72, 94)
+			boxTitleColor := rgb(147, 197, 253)
+			if s.Err != "" {
+				boxBg = rgb(44, 26, 28)
+				boxBorder = rgb(127, 29, 29)
+				boxTitleColor = rgb(252, 165, 165)
+			}
+			drawDetailBox(hdc, fontSmall, "详细信息", metaLines, y, w, boxBg, boxBorder, boxTitleColor, rgb(212, 212, 216))
+			return
+		}
+	}
+
+	var hits []popupItemHit
 	hasRows := false
 	for _, s := range snaps {
 		if len(s.Groups) == 0 && s.Err == "" {
@@ -723,13 +845,40 @@ func (p *DetailPopup) paint(hwnd uintptr) {
 		}
 		for _, g := range s.Groups {
 			hasRows = true
+			cardTop := y - 3
+			cardBottom := y + 22 + int32(len(g.Buckets))*24 + 3
+			cardRc := rect{10, cardTop, w - 10, cardBottom}
+			hits = append(hits, popupItemHit{
+				providerID: s.ProviderID,
+				groupID:    g.ID,
+				rc:         cardRc,
+			})
+
+			isHovered := s.ProviderID == hoverPID && g.ID == hoverGID
+			if isHovered {
+				hoverBrush, _, _ := procCreateSolidBrush.Call(rgb(36, 36, 44))
+				hoverPen, _, _ := procCreatePen.Call(psSolid, 1, rgb(52, 52, 62))
+				oldB, _, _ := procSelectObject.Call(hdc, hoverBrush)
+				oldP, _, _ := procSelectObject.Call(hdc, hoverPen)
+				procRoundRect.Call(hdc, uintptr(cardRc.Left), uintptr(cardRc.Top), uintptr(cardRc.Right), uintptr(cardRc.Bottom), 6, 6)
+				procSelectObject.Call(hdc, oldB)
+				procSelectObject.Call(hdc, oldP)
+				procDeleteObject.Call(hoverBrush)
+				procDeleteObject.Call(hoverPen)
+			}
+
 			procSelectObject.Call(hdc, fontGroup)
 			procSetTextColor.Call(hdc, rgb(228, 228, 231))
-			title := formatGroupHeading(s, g)
+			title := formatGroupHeadingWithContext(snaps, s, g)
 			if s.Stale {
 				title += " (缓存)"
 			}
-			drawText(hdc, title, rect{16, y, w - 16, y + 20}, dtLeft|dtSingleLine|dtVCenter|dtEndEllipsis)
+			drawText(hdc, title, rect{16, y, w - 30, y + 20}, dtLeft|dtSingleLine|dtVCenter|dtEndEllipsis)
+			if isHovered {
+				procSelectObject.Call(hdc, fontSmall)
+				procSetTextColor.Call(hdc, rgb(161, 161, 170))
+				drawText(hdc, "›", rect{w - 28, y, w - 16, y + 20}, dtRight|dtSingleLine|dtVCenter)
+			}
 			y += 22
 
 			for _, b := range g.Buckets {
@@ -739,6 +888,10 @@ func (p *DetailPopup) paint(hwnd uintptr) {
 			y += 8
 		}
 	}
+
+	p.mu.Lock()
+	p.itemHits = hits
+	p.mu.Unlock()
 
 	if !hasRows {
 		procSelectObject.Call(hdc, fontBody)
@@ -792,26 +945,6 @@ func drawDetailBox(hdc, font uintptr, title string, lines []string, y, w int32, 
 		cy += lh + 4
 	}
 	return y + boxH + 10
-}
-
-func formatGroupHeading(s model.Snapshot, g model.Group) string {
-	switch s.ProviderID {
-	case "antigravity":
-		name := g.Name
-		if strings.EqualFold(name, "Claude and GPT models") {
-			name = "Claude & GPT"
-		}
-		return "Antigravity · " + name
-	case "codex":
-		return "VS Code Codex"
-	case "claude-code":
-		return g.Name
-	default:
-		if strings.EqualFold(s.ProviderName, g.Name) {
-			return g.Name
-		}
-		return s.ProviderName + " · " + g.Name
-	}
 }
 
 func (p *DetailPopup) drawBucketRow(hdc, fontBody, fontSmall uintptr, b model.Bucket, y, w int32, warnPct, critPct float64) {

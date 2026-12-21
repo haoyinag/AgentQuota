@@ -82,6 +82,9 @@ func (p *AntigravityProvider) Fetch(ctx context.Context) (model.Snapshot, error)
 			lastErr = err
 			continue
 		}
+		snap.ProviderType = "antigravity"
+		snap.SourceTag = "订阅"
+		snap.SourceHint = p.Command + " usage --json"
 		return snap, nil
 	}
 

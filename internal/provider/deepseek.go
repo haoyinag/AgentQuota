@@ -16,10 +16,12 @@ import (
 
 // DeepSeekProvider queries the official DeepSeek balance API.
 type DeepSeekProvider struct {
-	APIKey   string
-	Endpoint string
-	Client   *http.Client
-	NowFunc  func() time.Time
+	id           string
+	AccountLabel string
+	APIKey       string
+	Endpoint     string
+	Client       *http.Client
+	NowFunc      func() time.Time
 }
 
 func NewDeepSeek(apiKey, endpoint string) *DeepSeekProvider {
@@ -30,6 +32,7 @@ func NewDeepSeek(apiKey, endpoint string) *DeepSeekProvider {
 		endpoint = "https://api.deepseek.com/user/balance"
 	}
 	return &DeepSeekProvider{
+		id:       "deepseek",
 		APIKey:   strings.TrimSpace(apiKey),
 		Endpoint: endpoint,
 		Client:   &http.Client{Timeout: 15 * time.Second},
@@ -37,7 +40,23 @@ func NewDeepSeek(apiKey, endpoint string) *DeepSeekProvider {
 	}
 }
 
-func (p *DeepSeekProvider) ID() string       { return "deepseek" }
+// WithAccount assigns an instance-specific disambiguation label and derived provider ID.
+func (p *DeepSeekProvider) WithAccount(label string) *DeepSeekProvider {
+	lbl := strings.TrimSpace(label)
+	if lbl == "" {
+		lbl = fallbackAccountLabel(p.APIKey, p.Endpoint, false)
+	}
+	p.AccountLabel = lbl
+	p.id = slugifyAccountID("deepseek", lbl)
+	return p
+}
+
+func (p *DeepSeekProvider) ID() string {
+	if p.id != "" {
+		return p.id
+	}
+	return "deepseek"
+}
 func (p *DeepSeekProvider) Name() string     { return "DeepSeek" }
 func (p *DeepSeekProvider) Kind() SourceKind { return SourceRemote }
 
@@ -61,10 +80,23 @@ func (p *DeepSeekProvider) Fetch(ctx context.Context) (model.Snapshot, error) {
 		nowFn = p.NowFunc
 	}
 	now := nowFn()
+	hint := sanitizeSourceHint(p.Endpoint)
+	errSnap := func(err error) model.Snapshot {
+		return model.Snapshot{
+			ProviderID:   p.ID(),
+			ProviderName: p.Name(),
+			ProviderType: "deepseek",
+			SourceTag:    "API",
+			AccountLabel: p.AccountLabel,
+			SourceHint:   hint,
+			FetchedAt:    now,
+			Err:          err.Error(),
+		}
+	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, p.Endpoint, nil)
 	if err != nil {
-		return model.Snapshot{ProviderID: p.ID(), ProviderName: p.Name(), FetchedAt: now, Err: err.Error()}, err
+		return errSnap(err), err
 	}
 	req.Header.Set("Authorization", "Bearer "+p.APIKey)
 	req.Header.Set("Accept", "application/json")
@@ -75,22 +107,22 @@ func (p *DeepSeekProvider) Fetch(ctx context.Context) (model.Snapshot, error) {
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return model.Snapshot{ProviderID: p.ID(), ProviderName: p.Name(), FetchedAt: now, Err: err.Error()}, err
+		return errSnap(err), err
 	}
 	defer resp.Body.Close()
 
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
-		return model.Snapshot{ProviderID: p.ID(), ProviderName: p.Name(), FetchedAt: now, Err: err.Error()}, err
+		return errSnap(err), err
 	}
 	if resp.StatusCode != http.StatusOK {
 		err := fmt.Errorf("deepseek balance HTTP %d", resp.StatusCode)
-		return model.Snapshot{ProviderID: p.ID(), ProviderName: p.Name(), FetchedAt: now, Err: err.Error()}, err
+		return errSnap(err), err
 	}
 
 	var parsed deepSeekBalanceResp
 	if err := json.Unmarshal(body, &parsed); err != nil {
-		return model.Snapshot{ProviderID: p.ID(), ProviderName: p.Name(), FetchedAt: now, Err: err.Error()}, err
+		return errSnap(err), err
 	}
 
 	buckets := make([]model.Bucket, 0, len(parsed.BalanceInfos)*2)
@@ -119,15 +151,19 @@ func (p *DeepSeekProvider) Fetch(ctx context.Context) (model.Snapshot, error) {
 	}
 	if len(buckets) == 0 {
 		err := fmt.Errorf("deepseek balance_infos is empty")
-		return model.Snapshot{ProviderID: p.ID(), ProviderName: p.Name(), FetchedAt: now, Err: err.Error()}, err
+		return errSnap(err), err
 	}
 
 	return model.Snapshot{
 		ProviderID:   p.ID(),
 		ProviderName: p.Name(),
+		ProviderType: "deepseek",
+		SourceTag:    "API",
+		AccountLabel: p.AccountLabel,
+		SourceHint:   hint,
 		Groups: []model.Group{
 			{
-				ID:        "deepseek",
+				ID:        p.ID(),
 				Name:      "DeepSeek",
 				ShortName: "DeepSeek",
 				Buckets:   buckets,
