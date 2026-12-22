@@ -12,6 +12,7 @@ import "C"
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"image"
 	"math"
@@ -40,24 +41,27 @@ var (
 	macApp   *App
 )
 
-// App implements the native macOS menu-bar (NSStatusBar) application with a dynamic Retina water-tank icon.
+// App implements the native macOS menu-bar (NSStatusBar + NSPopover) application with a dynamic Retina water-tank icon.
 type App struct {
-	mu          sync.RWMutex
-	reloading   atomic.Bool
-	cfg         config.Config
-	sched       *scheduler.Scheduler
-	history     *history.Store
-	alerts      *AlertTracker
-	activity    *ActivityTracker
-	latestSnaps []model.Snapshot
-	updatedAt   time.Time
-	animStop    chan struct{}
-	animWake    chan struct{}
-	ctx         context.Context
+	mu           sync.RWMutex
+	reloading    atomic.Bool
+	cfg          config.Config
+	sched        *scheduler.Scheduler
+	history      *history.Store
+	alerts       *AlertTracker
+	activity     *ActivityTracker
+	latestSnaps  []model.Snapshot
+	updatedAt    time.Time
+	view         popupViewState
+	copyFeedback string
+	copyTimer    *time.Timer
+	animStop     chan struct{}
+	animWake     chan struct{}
+	ctx          context.Context
 }
 
 func NewApp(ctx context.Context, cfg config.Config, sched *scheduler.Scheduler, hist *history.Store) *App {
-	enrichMacOSPath()
+	provider.EnrichMacOSPath()
 	return &App{
 		cfg:      cfg,
 		sched:    sched,
@@ -67,37 +71,6 @@ func NewApp(ctx context.Context, cfg config.Config, sched *scheduler.Scheduler, 
 		animWake: make(chan struct{}, 1),
 		ctx:      ctx,
 	}
-}
-
-// enrichMacOSPath appends common Homebrew & user CLI directories so Finder-launched .app bundles
-// can reliably discover `agy` and user custom_provider scripts.
-func enrichMacOSPath() {
-	home, _ := os.UserHomeDir()
-	extra := []string{
-		"/opt/homebrew/bin",
-		"/opt/homebrew/sbin",
-		"/usr/local/bin",
-		"/Applications/Antigravity.app/Contents/Resources/app/bin",
-	}
-	if home != "" {
-		extra = append(extra,
-			filepath.Join(home, ".local", "bin"),
-			filepath.Join(home, "bin"),
-		)
-	}
-	cur := os.Getenv("PATH")
-	parts := strings.Split(cur, ":")
-	seen := make(map[string]bool, len(parts))
-	for _, p := range parts {
-		seen[p] = true
-	}
-	for _, d := range extra {
-		if d != "" && !seen[d] {
-			parts = append(parts, d)
-			seen[d] = true
-		}
-	}
-	_ = os.Setenv("PATH", strings.Join(parts, ":"))
 }
 
 // Run starts the blocking Cocoa NSApplication event loop on the main OS thread.
@@ -131,6 +104,22 @@ func goMacTrayOnReady() {
 	}
 }
 
+//export goMacTrayOnSelectCard
+func goMacTrayOnSelectCard(providerID, groupID *C.char) {
+	macAppMu.RLock()
+	a := macApp
+	macAppMu.RUnlock()
+	if a == nil {
+		return
+	}
+	pid := C.GoString(providerID)
+	gid := C.GoString(groupID)
+	a.mu.Lock()
+	a.view.OpenDetail(pid, gid)
+	a.mu.Unlock()
+	a.refreshPopover()
+}
+
 //export goMacTrayOnAction
 func goMacTrayOnAction(cmd C.int) {
 	macAppMu.RLock()
@@ -151,18 +140,55 @@ func goMacTrayOnAction(cmd C.int) {
 		a.reloadConfig()
 	case C.MAC_CMD_COPY_PROMPT:
 		copyMacClipboard(BuildAgentSetupPrompt())
+		a.showCopyFeedback("✓ 已复制接入提示词")
 		sendMacNotification("已复制接入提示词", "请直接粘贴到目标 AI Agent 对话框，即可自动识别并写入配置。")
 	case C.MAC_CMD_TOGGLE_AUTO:
 		next := !autostart.IsEnabled(config.AppName)
 		_ = autostart.SetEnabled(config.AppName, next)
-		a.refreshMenu()
+		a.refreshPopover()
 	case C.MAC_CMD_OPEN_CONFIG:
 		_ = os.MkdirAll(config.Dir(), 0o755)
 		_ = exec.Command("open", config.Dir()).Start()
+	case C.MAC_CMD_VIEW_BACK:
+		a.mu.Lock()
+		a.view.BackToList()
+		a.mu.Unlock()
+		a.refreshPopover()
+	case C.MAC_CMD_VIEW_INFO:
+		a.mu.Lock()
+		a.view.ToggleHeader(viewInfo)
+		a.mu.Unlock()
+		a.refreshPopover()
+	case C.MAC_CMD_VIEW_ERROR:
+		a.mu.Lock()
+		a.view.ToggleHeader(viewError)
+		a.mu.Unlock()
+		a.refreshPopover()
+	case C.MAC_CMD_POPOVER_CLOSE:
+		a.mu.Lock()
+		a.view.Reset()
+		a.mu.Unlock()
+		a.refreshPopover()
 	case C.MAC_CMD_QUIT:
 		a.stopAll()
 		C.macTrayQuit()
 	}
+}
+
+func (a *App) showCopyFeedback(msg string) {
+	a.mu.Lock()
+	a.copyFeedback = msg
+	if a.copyTimer != nil {
+		a.copyTimer.Stop()
+	}
+	a.copyTimer = time.AfterFunc(3*time.Second, func() {
+		a.mu.Lock()
+		a.copyFeedback = ""
+		a.mu.Unlock()
+		a.refreshPopover()
+	})
+	a.mu.Unlock()
+	a.refreshPopover()
 }
 
 func (a *App) onReady() {
@@ -173,15 +199,15 @@ func (a *App) onReady() {
 	a.mu.Unlock()
 
 	go a.runIconAnimator(stopCh)
-	a.refreshMenu()
+	a.refreshPopover()
 
 	if sched != nil {
 		sched.Start(a.ctx)
 	}
 
 	go func() {
-		sigCh := make(chan os.Signal, 2)
-		signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
+		sigCh := make(chan os.Signal, 4)
+		signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGUSR1)
 		defer signal.Stop(sigCh)
 		for {
 			select {
@@ -189,12 +215,15 @@ func (a *App) onReady() {
 				C.macTrayQuit()
 				return
 			case sig := <-sigCh:
-				if sig == syscall.SIGHUP {
+				switch sig {
+				case syscall.SIGHUP:
 					a.reloadConfig()
-					continue
+				case syscall.SIGUSR1:
+					C.macTrayShowPopover()
+				default:
+					C.macTrayQuit()
+					return
 				}
-				C.macTrayQuit()
-				return
 			}
 		}
 	}()
@@ -205,6 +234,10 @@ func (a *App) stopAll() {
 	sched := a.sched
 	stopCh := a.animStop
 	a.animStop = nil
+	if a.copyTimer != nil {
+		a.copyTimer.Stop()
+		a.copyTimer = nil
+	}
 	a.mu.Unlock()
 
 	if stopCh != nil {
@@ -228,11 +261,12 @@ func (a *App) HandleUpdate(snapshots []model.Snapshot) {
 	a.mu.Lock()
 	a.latestSnaps = snapCopy
 	a.updatedAt = now
+	a.view.ReconcileSnapshots(snapCopy)
 	cfg := a.cfg
 	a.mu.Unlock()
 
 	a.wakeAnimator()
-	a.refreshMenu()
+	a.refreshPopover()
 
 	if cfg.NotificationsEnabled() && a.alerts != nil {
 		if ev := a.alerts.Evaluate(snapshots, cfg.CritThresholdPercent); ev != nil {
@@ -248,45 +282,43 @@ func (a *App) wakeAnimator() {
 	}
 }
 
-func (a *App) refreshMenu() {
+func (a *App) refreshPopover() {
 	a.mu.RLock()
 	cfg := a.cfg
 	snaps := a.latestSnaps
 	updatedAt := a.updatedAt
+	view := a.view
+	copyToast := a.copyFeedback
 	a.mu.RUnlock()
 
-	header := fmt.Sprintf("Agent Quota %s", config.Version)
-	if !updatedAt.IsZero() {
-		header = fmt.Sprintf("Agent Quota %s  ·  更新于 %s", config.Version, updatedAt.Format("15:04:05"))
+	exePath, _ := os.Executable()
+	state := buildMacPopoverState(
+		snaps,
+		view,
+		a.history,
+		cfg.WarnThresholdPercent,
+		cfg.CritThresholdPercent,
+		updatedAt,
+		time.Now(),
+		config.Version,
+		exePath,
+		config.Dir(),
+		copyToast,
+	)
+
+	raw, err := json.Marshal(state)
+	if err != nil {
+		return
 	}
 
-	entries := BuildMenuEntries(snaps, cfg.WarnThresholdPercent, cfg.CritThresholdPercent, time.Now())
-	var sb strings.Builder
-	for i, e := range entries {
-		if i > 0 {
-			sb.WriteByte('\n')
-		}
-		if e.IsSeparator {
-			sb.WriteString("---")
-		} else if e.IsHeader {
-			sb.WriteString("H:")
-			sb.WriteString(strings.ReplaceAll(e.Title, "\n", " "))
-		} else {
-			sb.WriteString("I:")
-			sb.WriteString(strings.ReplaceAll(e.Title, "\n", " "))
-		}
-	}
-
-	cHdr := C.CString(header)
-	cItems := C.CString(sb.String())
-	defer C.free(unsafe.Pointer(cHdr))
-	defer C.free(unsafe.Pointer(cItems))
+	cJSON := C.CString(string(raw))
+	defer C.free(unsafe.Pointer(cJSON))
 
 	autoInt := C.int(0)
 	if autostart.IsEnabled(config.AppName) {
 		autoInt = 1
 	}
-	C.macTraySetMenu(cHdr, cItems, autoInt)
+	C.macTraySetPopoverJSON(cJSON, autoInt)
 }
 
 func (a *App) runIconAnimator(stopCh <-chan struct{}) {

@@ -5,6 +5,13 @@ All notable changes to `agent-quota` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.2] - 2026-12-22
+
+### Added
+- **Native macOS frosted-glass `NSPopover` card panel**: Replaced the plain `NSMenu` quota list on macOS with a native AppKit `NSPopover` (`NSVisualEffectView`) featuring progress bars, hover highlights, in-place item detail drill-down (24h sparkline + ETA + exact reset times + `← 返回`), `?` help & `!` diagnostic views, and a right-click / `⋯` native action menu.
+- **macOS launch & relaunch feedback**: Automatically reveals the menu-bar popover shortly after launching `AgentQuota.app`, and re-opening an already running instance (`applicationShouldHandleReopen:` or `SIGUSR1`) wakes and expands the popover instead of exiting silently.
+- **Antigravity desktop detection & missing `agy` guidance**: Enriched macOS `PATH` automatically in `provider` `init()` (before `BuildFromConfig`, including login-shell fallback probe for `agy`), and surfaced an actionable in-panel guidance banner whenever Antigravity Desktop is installed without the `agy` CLI instead of silently hiding it.
+
 ## [0.6.1] - 2026-12-22
 
 ### Fixed

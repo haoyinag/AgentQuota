@@ -37,6 +37,10 @@ func AcquireSingleInstanceWithOptions(replace bool) bool {
 		}
 	}
 
+	if hasPrev && prev.PID > 0 && prev.PID != os.Getpid() {
+		// Wake up the already-running instance (e.g. reveal macOS menu-bar popover on relaunch).
+		_ = syscall.Kill(prev.PID, syscall.SIGUSR1)
+	}
 	if hasPrev && prev.ExePath != "" {
 		fmt.Fprintf(os.Stderr, "[agent-quota] already running: %s (%s, pid=%d). Stop it or run with --replace.\n", prev.ExePath, prev.Version, prev.PID)
 	} else {

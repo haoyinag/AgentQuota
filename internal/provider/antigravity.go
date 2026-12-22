@@ -5,7 +5,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"os/exec"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -20,6 +23,8 @@ type AntigravityProvider struct {
 	NowFunc func() time.Time
 	// ExecFunc allows tests to inject mock command output.
 	ExecFunc func(ctx context.Context, cmd string, args ...string) ([]byte, error)
+	// DetectAppFunc allows tests to override local Antigravity desktop app detection.
+	DetectAppFunc func() bool
 }
 
 func NewAntigravity(command string, timeout time.Duration, retries int) *AntigravityProvider {
@@ -48,14 +53,77 @@ func (p *AntigravityProvider) Available() bool {
 	if p.ExecFunc != nil {
 		return true
 	}
-	_, err := exec.LookPath(p.Command)
-	return err == nil
+	if _, err := exec.LookPath(p.Command); err == nil {
+		return true
+	}
+	return p.isDesktopInstalled()
+}
+
+func (p *AntigravityProvider) isDesktopInstalled() bool {
+	if p.DetectAppFunc != nil {
+		return p.DetectAppFunc()
+	}
+	return detectAntigravityAppInstalled()
+}
+
+func detectAntigravityAppInstalled() bool {
+	home, _ := os.UserHomeDir()
+	var candidates []string
+	switch runtime.GOOS {
+	case "darwin":
+		candidates = append(candidates, "/Applications/Antigravity.app")
+		if home != "" {
+			candidates = append(candidates,
+				filepath.Join(home, "Applications", "Antigravity.app"),
+				filepath.Join(home, ".gemini", "antigravity"),
+			)
+		}
+	case "windows":
+		if localAppData := os.Getenv("LOCALAPPDATA"); localAppData != "" {
+			candidates = append(candidates, filepath.Join(localAppData, "Programs", "Antigravity"))
+		}
+		if home != "" {
+			candidates = append(candidates, filepath.Join(home, ".gemini", "antigravity"))
+		}
+	default:
+		if home != "" {
+			candidates = append(candidates, filepath.Join(home, ".gemini", "antigravity"))
+		}
+	}
+	for _, c := range candidates {
+		if _, err := os.Stat(c); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
+func missingAgyCLIError(command string) string {
+	shortcut := "Ctrl+Shift+P"
+	if runtime.GOOS == "darwin" {
+		shortcut = "Cmd+Shift+P"
+	}
+	return fmt.Sprintf("已检测到 Antigravity 客户端，但未找到 %s CLI。请在 Antigravity 中按 %s 执行 \"Install 'agy' command in PATH\"，或点击「复制接入提示词」自动安装，完成后点击刷新。", command, shortcut)
 }
 
 func (p *AntigravityProvider) Fetch(ctx context.Context) (model.Snapshot, error) {
 	now := time.Now
 	if p.NowFunc != nil {
 		now = p.NowFunc
+	}
+
+	if p.ExecFunc == nil {
+		if _, err := exec.LookPath(p.Command); err != nil {
+			msg := missingAgyCLIError(p.Command)
+			return model.Snapshot{
+				ProviderID:   p.ID(),
+				ProviderName: p.Name(),
+				ProviderType: "antigravity",
+				SourceTag:    "订阅",
+				FetchedAt:    now(),
+				Err:          msg,
+			}, fmt.Errorf("%s", msg)
+		}
 	}
 
 	var lastErr error

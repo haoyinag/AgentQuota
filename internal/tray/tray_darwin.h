@@ -9,16 +9,22 @@ enum {
 	MAC_CMD_COPY_PROMPT   = 3,
 	MAC_CMD_TOGGLE_AUTO   = 4,
 	MAC_CMD_OPEN_CONFIG   = 5,
-	MAC_CMD_QUIT          = 6
+	MAC_CMD_QUIT          = 6,
+	MAC_CMD_VIEW_BACK     = 7,
+	MAC_CMD_VIEW_INFO     = 8,
+	MAC_CMD_VIEW_ERROR    = 9,
+	MAC_CMD_POPOVER_CLOSE = 10
 };
 
 void macTrayRun(void);
 void macTraySetIconRGBA(const unsigned char *rgba, int width, int height);
-void macTraySetMenu(const char *headerLine, const char *encodedItems, int autostartChecked);
+void macTraySetPopoverJSON(const char *jsonState, int autostartChecked);
+void macTrayShowPopover(void);
 void macTrayCopyClipboard(const char *text);
 void macTrayQuit(void);
 
 extern void goMacTrayOnReady(void);
 extern void goMacTrayOnAction(int cmd);
+extern void goMacTrayOnSelectCard(const char *providerID, const char *groupID);
 
 #endif
