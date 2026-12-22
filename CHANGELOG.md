@@ -5,6 +5,18 @@ All notable changes to `agent-quota` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.0] - 2026-12-22
+
+### Added
+- **Dynamic crystal water-tank tray icon**: Replaced the static status dot with a DPI-native 2×2 supersampled round glass water-tank icon featuring dual-layer sloshing sine waves, aqua/amber/red status liquid, and smooth level transitions (5 FPS via zero-PNG Win32 `CreateDIBSection` + `CreateIconIndirect`).
+- **Active agent binding & smart cycling**: Added cross-platform `ActivityTracker` that binds the tray icon to the most recently active agent (via quota consumption deltas and `Codex`/`Claude Code` local event `LastActivityAt`), smoothly cycling across all valid agents when idle. Added `tray_icon_style` (`"liquid"` | `"static"` | `"dot"`) and `tray_icon_mode` (`"active"` | `"cycle"` | `"worst"`) in `config.json`.
+- **Smooth GPU-composited popup animations (Windows)**: Added cross-platform `popupAnimator` state machine and Win32 `WS_EX_LAYERED` 60fps fade + lift animation (140ms show / 110ms hide) with seamless interruptible reversal, instant dismiss on right-click menu, and `SPI_GETCLIENTAREAANIMATION` respect.
+- **Native macOS menu-bar `.app` & Universal `.dmg`/`.zip`**: Added pure AppKit/Cocoa macOS menu-bar app (`NSStatusBar` with Retina 2× dynamic water-tank icon, live `NSMenu`, Finder `PATH` enrichment for `agy`/scripts, clipboard copy, LaunchAgent autostart, and `LSUIElement=true`), packaged as a Universal (`arm64` + `amd64`) ad-hoc signed `AgentQuota.app` in `.dmg` and `.zip`. Linux release switched to `.tar.gz` to preserve `+x` permissions.
+
+### Fixed
+- **Popup shrink drop-out on `?` and `← 返回`**: Added per-open-session height high-water mark (`sessionMinHeight`) and click grace-period refresh in `DetailPopup` so switching from `viewDetail` to `viewInfo` (`?`) or `viewList` (`← 返回`) never shrinks the top bar out from under the cursor.
+- **macOS LaunchAgent XML safety**: Escaped special XML characters when writing `com.agent-quota.plist`.
+
 ## [0.5.0] - 2026-12-21
 
 ### Added

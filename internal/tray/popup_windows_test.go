@@ -107,3 +107,66 @@ func TestDetailPopupClickAndHoverNoDeadlock(t *testing.T) {
 		t.Fatal("deadlock detected in DetailPopup click/hover handling")
 	}
 }
+
+// Regression test: expanding from viewList -> viewDetail and then clicking "?" (viewInfo)
+// or "← 返回" (viewList) must never shrink the popup height during the same open session,
+// preventing bottom-anchored top-bar drop-out and accidental hover-leave dismissal.
+func TestDetailPopupNoShrinkOnDetailToInfoOrBack(t *testing.T) {
+	p := &DetailPopup{
+		warnPct: 50,
+		critPct: 20,
+		snapshots: []model.Snapshot{
+			{
+				ProviderID:   "codex",
+				ProviderName: "VS Code Codex",
+				SourceHint:   `C:\Users\user\.codex\sessions`,
+				FetchedAt:    time.Now(),
+				Groups: []model.Group{
+					{
+						ID:   "codex",
+						Name: "VS Code Codex",
+						Buckets: []model.Bucket{
+							{Window: model.Window5H, Kind: model.MetricPercent, RemainingPercent: 65},
+						},
+					},
+				},
+			},
+		},
+		itemHits: []popupItemHit{
+			{providerID: "codex", groupID: "codex", rc: rect{10, 50, 340, 100}},
+		},
+	}
+	p.dpi.Store(96)
+
+	listH := p.calcHeight()
+
+	// Open detail view (taller than list view).
+	if !p.handleClick(40, 70) || p.view.kind != viewDetail {
+		t.Fatalf("expected viewDetail, got %v", p.view.kind)
+	}
+	detailH := p.calcHeight()
+	if detailH <= listH {
+		t.Fatalf("expected detailH (%d) > listH (%d)", detailH, listH)
+	}
+
+	// Click "?" from detail view -> must keep height >= detailH.
+	help := p.helpBtnRect()
+	if !p.handleClick((help.Left+help.Right)/2, (help.Top+help.Bottom)/2) || p.view.kind != viewInfo {
+		t.Fatalf("expected viewInfo after clicking ?")
+	}
+	infoH := p.calcHeight()
+	if infoH < detailH {
+		t.Fatalf("popup shrank on detail -> info: detailH=%d infoH=%d", detailH, infoH)
+	}
+
+	// Re-open detail view, then click "← 返回" -> must keep height >= detailH.
+	p.view.OpenDetail("codex", "codex")
+	back := p.backBtnRect()
+	if !p.handleClick((back.Left+back.Right)/2, (back.Top+back.Bottom)/2) || p.view.kind != viewList {
+		t.Fatalf("expected viewList after clicking back")
+	}
+	backH := p.calcHeight()
+	if backH < detailH {
+		t.Fatalf("popup shrank on detail -> back: detailH=%d backH=%d", detailH, backH)
+	}
+}

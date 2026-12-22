@@ -91,6 +91,7 @@ func (p *CodexProvider) Fetch(ctx context.Context) (model.Snapshot, error) {
 		bestSnap.ProviderType = "codex"
 		bestSnap.SourceTag = "订阅"
 		bestSnap.SourceHint = p.SessionsDir
+		bestSnap.LastActivityAt = bestTS
 		return bestSnap, nil
 	}
 

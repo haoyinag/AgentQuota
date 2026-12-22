@@ -72,10 +72,11 @@ type Snapshot struct {
 	SourceTag    string    `json:"source_tag,omitempty"`    // Billing/access badge (e.g. "订阅", "CLI", "API", "中转")
 	AccountLabel string    `json:"account_label,omitempty"` // Disambiguation label (e.g. "公司", "个人", "...8f2a")
 	SourceHint   string    `json:"source_hint,omitempty"`   // Sanitized data source hint for detail view (never includes secrets)
-	Groups       []Group   `json:"groups"`
-	FetchedAt    time.Time `json:"fetched_at"`
-	Err          string    `json:"err,omitempty"`
-	Stale        bool      `json:"stale"` // True if serving cached data after a fetch error
+	Groups         []Group   `json:"groups"`
+	FetchedAt      time.Time `json:"fetched_at"`
+	LastActivityAt time.Time `json:"last_activity_at,omitempty"`
+	Err            string    `json:"err,omitempty"`
+	Stale          bool      `json:"stale"` // True if serving cached data after a fetch error
 }
 
 // MinRemaining returns the lowest remaining percentage across all percentage buckets.

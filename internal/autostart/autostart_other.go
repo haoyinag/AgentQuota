@@ -58,6 +58,7 @@ func SetEnabled(appName string, enabled bool) error {
 
 	var content string
 	if runtime.GOOS == "darwin" {
+		esc := strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", "\"", "&quot;")
 		content = fmt.Sprintf(`<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -72,7 +73,7 @@ func SetEnabled(appName string, enabled bool) error {
   <true/>
 </dict>
 </plist>
-`, appName, exe)
+`, esc.Replace(appName), esc.Replace(exe))
 	} else {
 		content = fmt.Sprintf(`[Desktop Entry]
 Type=Application

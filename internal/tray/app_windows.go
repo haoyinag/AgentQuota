@@ -3,6 +3,7 @@ package tray
 import (
 	"context"
 	"fmt"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -20,24 +21,30 @@ import (
 
 // App wires the native Win32 tray icon, hover detail popup, history store, alerts, and scheduler together.
 type App struct {
-	mu        sync.RWMutex
-	reloading atomic.Bool
-	cfg       config.Config
-	sched   *scheduler.Scheduler
-	history *history.Store
-	alerts  *AlertTracker
-	popup   *DetailPopup
-	winTray *WinTray
-	ctx     context.Context
+	mu          sync.RWMutex
+	reloading   atomic.Bool
+	cfg         config.Config
+	sched       *scheduler.Scheduler
+	history     *history.Store
+	alerts      *AlertTracker
+	activity    *ActivityTracker
+	latestSnaps []model.Snapshot
+	animStop    chan struct{}
+	animWake    chan struct{}
+	popup       *DetailPopup
+	winTray     *WinTray
+	ctx         context.Context
 }
 
 func NewApp(ctx context.Context, cfg config.Config, sched *scheduler.Scheduler, hist *history.Store) *App {
 	a := &App{
-		cfg:     cfg,
-		sched:   sched,
-		history: hist,
-		alerts:  NewAlertTracker(),
-		ctx:     ctx,
+		cfg:      cfg,
+		sched:    sched,
+		history:  hist,
+		alerts:   NewAlertTracker(),
+		activity: NewActivityTracker(),
+		animWake: make(chan struct{}, 1),
+		ctx:      ctx,
 	}
 	a.winTray = &WinTray{
 		onReady: a.onReady,
@@ -117,14 +124,23 @@ func (a *App) HandleUpdate(snapshots []model.Snapshot) {
 	if a.history != nil {
 		a.history.Record(snapshots, now)
 	}
+	if a.activity != nil {
+		a.activity.Update(snapshots, now)
+	}
 
-	a.mu.RLock()
+	snapCopy := append([]model.Snapshot(nil), snapshots...)
+	a.mu.Lock()
+	a.latestSnaps = snapCopy
 	cfg := a.cfg
-	a.mu.RUnlock()
+	a.mu.Unlock()
 
-	status := model.ComputeStatus(snapshots, cfg.WarnThresholdPercent, cfg.CritThresholdPercent)
 	if a.winTray != nil {
-		a.winTray.SetIcon(IconForStatus(status))
+		if cfg.EffectiveTrayIconStyle() == "dot" {
+			status := model.ComputeStatus(snapshots, cfg.WarnThresholdPercent, cfg.CritThresholdPercent)
+			a.winTray.SetIcon(IconForStatus(status))
+		} else {
+			a.wakeAnimator()
+		}
 		if cfg.NotificationsEnabled() && a.alerts != nil {
 			if ev := a.alerts.Evaluate(snapshots, cfg.CritThresholdPercent); ev != nil {
 				a.winTray.Notify(ev.Title, ev.Message, true)
@@ -133,6 +149,106 @@ func (a *App) HandleUpdate(snapshots []model.Snapshot) {
 	}
 	if a.popup != nil {
 		a.popup.Update(snapshots, now)
+	}
+}
+
+func (a *App) wakeAnimator() {
+	select {
+	case a.animWake <- struct{}{}:
+	default:
+	}
+}
+
+func (a *App) runIconAnimator(stopCh <-chan struct{}) {
+	const (
+		frameInterval = 200 * time.Millisecond // 5 FPS gentle low-power water wave
+		ticksPerCycle = 30                     // 6 seconds per agent when idle-cycling
+	)
+	ticker := time.NewTicker(frameInterval)
+	defer ticker.Stop()
+
+	var (
+		phase         float64
+		displayPct    float64
+		hasDisplay    bool
+		tickCount     int
+		lastStaticKey string
+	)
+
+	renderFrame := func(advance bool) {
+		a.mu.RLock()
+		cfg := a.cfg
+		snaps := a.latestSnaps
+		a.mu.RUnlock()
+
+		style := cfg.EffectiveTrayIconStyle()
+		if style == "dot" {
+			st := model.ComputeStatus(snaps, cfg.WarnThresholdPercent, cfg.CritThresholdPercent)
+			key := fmt.Sprintf("dot:%d", st)
+			if key != lastStaticKey {
+				lastStaticKey = key
+				a.winTray.SetIcon(IconForStatus(st))
+			}
+			return
+		}
+
+		mode := cfg.EffectiveTrayIconMode()
+		iconSize := TrayIconSize()
+		cycleIdx := tickCount / ticksPerCycle
+		target := a.activity.SelectTarget(snaps, cfg.WarnThresholdPercent, cfg.CritThresholdPercent, mode, time.Now(), cycleIdx)
+
+		if style == "static" {
+			key := fmt.Sprintf("static:%s:%c:%.0f:%d:%d", target.ProviderID, target.Badge, target.Percent, target.Status, iconSize)
+			if key != lastStaticKey {
+				lastStaticKey = key
+				img := RenderWaterTankRGBA(iconSize, target.Percent, target.Status, 0.7, target.Badge)
+				a.winTray.SetIconImage(img)
+			}
+			return
+		}
+
+		// Dynamic liquid mode: smooth water-level interpolation + continuous gentle wave motion.
+		lastStaticKey = ""
+		if !hasDisplay {
+			displayPct = target.Percent
+			hasDisplay = true
+		} else {
+			diff := target.Percent - displayPct
+			if math.Abs(diff) < 0.4 {
+				displayPct = target.Percent
+			} else {
+				displayPct += diff * 0.24
+			}
+		}
+
+		if advance {
+			step := 0.42
+			if target.Status == model.StatusCrit {
+				step = 0.68
+			}
+			phase += step
+			if phase > 2*math.Pi*100 {
+				phase -= 2 * math.Pi * 100
+			}
+		}
+
+		img := RenderWaterTankRGBA(iconSize, displayPct, target.Status, phase, target.Badge)
+		a.winTray.SetIconImage(img)
+	}
+
+	renderFrame(false)
+	for {
+		select {
+		case <-stopCh:
+			return
+		case <-a.ctx.Done():
+			return
+		case <-a.animWake:
+			renderFrame(false)
+		case <-ticker.C:
+			tickCount++
+			renderFrame(true)
+		}
 	}
 }
 
@@ -192,6 +308,10 @@ func (a *App) reloadConfig() {
 	if a.alerts != nil {
 		a.alerts.Reset()
 	}
+	if a.activity != nil {
+		a.activity.Reset()
+	}
+	a.wakeAnimator()
 	if a.popup != nil {
 		a.popup.UpdateBehavior(newCfg.WarnThresholdPercent, newCfg.CritThresholdPercent, newCfg.PopupAutoHideSeconds)
 	}
@@ -209,7 +329,12 @@ func (a *App) onReady() {
 	a.mu.RUnlock()
 
 	a.popup = NewDetailPopup(cfg.WarnThresholdPercent, cfg.CritThresholdPercent, cfg.PopupAutoHideSeconds, a.history)
-	a.winTray.SetIcon(IconForStatus(model.StatusUnknown))
+	a.mu.Lock()
+	a.animStop = make(chan struct{})
+	stopCh := a.animStop
+	a.mu.Unlock()
+	go a.runIconAnimator(stopCh)
+
 	if sched != nil {
 		sched.Start(a.ctx)
 	}
@@ -221,9 +346,14 @@ func (a *App) onReady() {
 }
 
 func (a *App) onExit() {
-	a.mu.RLock()
+	a.mu.Lock()
 	sched := a.sched
-	a.mu.RUnlock()
+	stopCh := a.animStop
+	a.animStop = nil
+	a.mu.Unlock()
+	if stopCh != nil {
+		close(stopCh)
+	}
 	if sched != nil {
 		sched.Stop()
 	}

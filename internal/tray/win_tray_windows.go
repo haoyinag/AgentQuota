@@ -1,6 +1,7 @@
 package tray
 
 import (
+	"image"
 	"runtime"
 	"sync"
 	"syscall"
@@ -8,14 +9,18 @@ import (
 )
 
 var (
-	procShellNotifyIconW        = shell32.NewProc("Shell_NotifyIconW")
-	procCreateIconFromResEx     = user32.NewProc("CreateIconFromResourceEx")
-	procDestroyIcon             = user32.NewProc("DestroyIcon")
-	procCreatePopupMenu         = user32.NewProc("CreatePopupMenu")
-	procAppendMenuW             = user32.NewProc("AppendMenuW")
-	procTrackPopupMenu          = user32.NewProc("TrackPopupMenu")
-	procDestroyMenu             = user32.NewProc("DestroyMenu")
-	procRegisterWindowMessageW  = user32.NewProc("RegisterWindowMessageW")
+	procShellNotifyIconW       = shell32.NewProc("Shell_NotifyIconW")
+	procCreateIconFromResEx    = user32.NewProc("CreateIconFromResourceEx")
+	procCreateIconIndirect     = user32.NewProc("CreateIconIndirect")
+	procDestroyIcon            = user32.NewProc("DestroyIcon")
+	procGetSystemMetrics       = user32.NewProc("GetSystemMetrics")
+	procCreatePopupMenu        = user32.NewProc("CreatePopupMenu")
+	procAppendMenuW            = user32.NewProc("AppendMenuW")
+	procTrackPopupMenu         = user32.NewProc("TrackPopupMenu")
+	procDestroyMenu            = user32.NewProc("DestroyMenu")
+	procRegisterWindowMessageW = user32.NewProc("RegisterWindowMessageW")
+	procCreateDIBSection       = gdi32.NewProc("CreateDIBSection")
+	procCreateBitmap           = gdi32.NewProc("CreateBitmap")
 )
 
 const (
@@ -35,6 +40,11 @@ const (
 	wmTraySetIcon  = 0x0400 + 21
 	wmTrayQuit     = 0x0400 + 22
 	wmTrayNotify   = 0x0400 + 23
+	wmTraySetImg   = 0x0400 + 24
+
+	smCxSmIcon   = 49
+	biBitfields  = 3
+	dibRGBColors = 0
 	wmCommand      = 0x0111
 	wmMouseMove    = 0x0200
 	wmLButtonUp    = 0x0202
@@ -98,11 +108,57 @@ type WinTray struct {
 	hwnd           uintptr
 	hIcon          uintptr
 	pendingIcon    []byte
+	pendingImg     *image.NRGBA
 	pendingTitle   string
 	pendingBody    string
 	pendingWarning bool
 	taskbarCreated uint32
 	menuOpen       bool
+}
+
+type bitmapV5Header struct {
+	BV5Size          uint32
+	BV5Width         int32
+	BV5Height        int32
+	BV5Planes        uint16
+	BV5BitCount      uint16
+	BV5Compression   uint32
+	BV5SizeImage     uint32
+	BV5XPelsPerMeter int32
+	BV5YPelsPerMeter int32
+	BV5ClrUsed       uint32
+	BV5ClrImportant  uint32
+	BV5RedMask       uint32
+	BV5GreenMask     uint32
+	BV5BlueMask      uint32
+	BV5AlphaMask     uint32
+	BV5CSType        uint32
+	BV5Endpoints     [36]byte
+	BV5GammaRed      uint32
+	BV5GammaGreen    uint32
+	BV5GammaBlue     uint32
+	BV5Intent        uint32
+	BV5ProfileData   uint32
+	BV5ProfileSize   uint32
+	BV5Reserved      uint32
+}
+
+type iconInfo struct {
+	FIcon    uint32
+	XHotspot uint32
+	YHotspot uint32
+	HbmMask  uintptr
+	HbmColor uintptr
+}
+
+// TrayIconSize returns the native Windows small tray icon size (16/20/24/32px) for the current DPI.
+func TrayIconSize() int {
+	r, _, _ := procGetSystemMetrics.Call(smCxSmIcon)
+	sz := int(r)
+	if sz < 16 || sz > 64 {
+		return 32
+	}
+	return sz
 }
 
 var (
@@ -143,7 +199,7 @@ func (t *WinTray) Run() {
 	winTrayByHwnd[hwnd] = t
 	winTrayMu.Unlock()
 
-	t.addIcon(IconForStatus(0))
+	t.addIconImage(RenderWaterTankRGBA(TrayIconSize(), 38, 0, 0.7, 0))
 
 	if t.onReady != nil {
 		t.onReady()
@@ -172,10 +228,25 @@ func (t *WinTray) Run() {
 func (t *WinTray) SetIcon(icoBytes []byte) {
 	t.mu.Lock()
 	t.pendingIcon = icoBytes
+	t.pendingImg = nil
 	hwnd := t.hwnd
 	t.mu.Unlock()
 	if hwnd != 0 {
 		procPostMessageW.Call(hwnd, wmTraySetIcon, 0, 0)
+	}
+}
+
+// SetIconImage updates the tray icon directly from an NRGBA image without PNG encoding overhead.
+func (t *WinTray) SetIconImage(img *image.NRGBA) {
+	if img == nil {
+		return
+	}
+	t.mu.Lock()
+	t.pendingImg = img
+	hwnd := t.hwnd
+	t.mu.Unlock()
+	if hwnd != 0 {
+		procPostMessageW.Call(hwnd, wmTraySetImg, 0, 0)
 	}
 }
 
@@ -254,6 +325,125 @@ func (t *WinTray) createHIconFromICO(icoBytes []byte) uintptr {
 		0,
 	)
 	return hIcon
+}
+
+func (t *WinTray) createHIconFromNRGBA(img *image.NRGBA) uintptr {
+	if img == nil {
+		return 0
+	}
+	b := img.Bounds()
+	w, h := b.Dx(), b.Dy()
+	if w <= 0 || h <= 0 {
+		return 0
+	}
+
+	var bi bitmapV5Header
+	bi.BV5Size = uint32(unsafe.Sizeof(bi))
+	bi.BV5Width = int32(w)
+	bi.BV5Height = -int32(h) // top-down DIB
+	bi.BV5Planes = 1
+	bi.BV5BitCount = 32
+	bi.BV5Compression = biBitfields
+	bi.BV5RedMask = 0x00FF0000
+	bi.BV5GreenMask = 0x0000FF00
+	bi.BV5BlueMask = 0x000000FF
+	bi.BV5AlphaMask = 0xFF000000
+
+	var bitsPtr unsafe.Pointer
+	hColor, _, _ := procCreateDIBSection.Call(
+		0,
+		uintptr(unsafe.Pointer(&bi)),
+		dibRGBColors,
+		uintptr(unsafe.Pointer(&bitsPtr)),
+		0,
+		0,
+	)
+	if hColor == 0 || bitsPtr == nil {
+		return 0
+	}
+	defer procDeleteObject.Call(hColor)
+
+	dst := unsafe.Slice((*byte)(bitsPtr), w*h*4)
+	for y := 0; y < h; y++ {
+		srcRow := img.Pix[y*img.Stride : y*img.Stride+w*4]
+		dstRow := dst[y*w*4 : (y+1)*w*4]
+		for x := 0; x < w*4; x += 4 {
+			a := srcRow[x+3]
+			if a == 0 {
+				dstRow[x] = 0
+				dstRow[x+1] = 0
+				dstRow[x+2] = 0
+				dstRow[x+3] = 0
+			} else {
+				dstRow[x] = srcRow[x+2]   // B
+				dstRow[x+1] = srcRow[x+1] // G
+				dstRow[x+2] = srcRow[x]   // R
+				dstRow[x+3] = a           // A
+			}
+		}
+	}
+
+	hMask, _, _ := procCreateBitmap.Call(uintptr(w), uintptr(h), 1, 1, 0)
+	if hMask == 0 {
+		return 0
+	}
+	defer procDeleteObject.Call(hMask)
+
+	ii := iconInfo{
+		FIcon:    1,
+		HbmMask:  hMask,
+		HbmColor: hColor,
+	}
+	hIcon, _, _ := procCreateIconIndirect.Call(uintptr(unsafe.Pointer(&ii)))
+	return hIcon
+}
+
+func (t *WinTray) addIconImage(img *image.NRGBA) {
+	hIcon := t.createHIconFromNRGBA(img)
+	if hIcon == 0 {
+		t.addIcon(IconForStatus(0))
+		return
+	}
+	t.mu.Lock()
+	if t.hIcon != 0 {
+		procDestroyIcon.Call(t.hIcon)
+	}
+	t.hIcon = hIcon
+	hwnd := t.hwnd
+	t.mu.Unlock()
+
+	var nid notifyIconData
+	nid.CbSize = uint32(unsafe.Sizeof(nid))
+	nid.HWnd = hwnd
+	nid.UID = 1
+	nid.UFlags = nifMessage | nifIcon | nifTip
+	nid.UCallbackMessage = wmTrayCallback
+	nid.HIcon = hIcon
+	procShellNotifyIconW.Call(nimAdd, uintptr(unsafe.Pointer(&nid)))
+}
+
+func (t *WinTray) updateIconImage(img *image.NRGBA) {
+	hIcon := t.createHIconFromNRGBA(img)
+	if hIcon == 0 {
+		return
+	}
+	t.mu.Lock()
+	old := t.hIcon
+	t.hIcon = hIcon
+	hwnd := t.hwnd
+	t.mu.Unlock()
+
+	var nid notifyIconData
+	nid.CbSize = uint32(unsafe.Sizeof(nid))
+	nid.HWnd = hwnd
+	nid.UID = 1
+	nid.UFlags = nifIcon
+	nid.HIcon = hIcon
+	procShellNotifyIconW.Call(nimModify, uintptr(unsafe.Pointer(&nid)))
+
+	if old != 0 {
+		procDestroyIcon.Call(old)
+	}
 }
 
 func (t *WinTray) addIcon(icoBytes []byte) {
@@ -438,12 +628,17 @@ func winTrayWndProc(hwnd uintptr, message uint32, wParam, lParam uintptr) (ret u
 
 	if t.taskbarCreated != 0 && message == t.taskbarCreated {
 		t.mu.Lock()
+		img := t.pendingImg
 		ico := t.pendingIcon
 		t.mu.Unlock()
-		if len(ico) == 0 {
-			ico = IconForStatus(0)
+		if img != nil {
+			t.addIconImage(img)
+		} else {
+			if len(ico) == 0 {
+				ico = IconForStatus(0)
+			}
+			t.addIcon(ico)
 		}
-		t.addIcon(ico)
 		return 0
 	}
 
@@ -470,6 +665,14 @@ func winTrayWndProc(hwnd uintptr, message uint32, wParam, lParam uintptr) (ret u
 		t.mu.Unlock()
 		if len(ico) > 0 {
 			t.updateIcon(ico)
+		}
+		return 0
+	case wmTraySetImg:
+		t.mu.Lock()
+		img := t.pendingImg
+		t.mu.Unlock()
+		if img != nil {
+			t.updateIconImage(img)
 		}
 		return 0
 	case wmTrayNotify:

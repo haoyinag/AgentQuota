@@ -12,7 +12,7 @@ import (
 const AppName = "agent-quota"
 
 // Version is the semantic version string, overridable via -ldflags "-X github.com/haoyinag/agent-quota/internal/config.Version=...".
-var Version = "v0.5.0"
+var Version = "v0.6.0"
 
 // BalanceAccountConfig defines an additional balance-platform account or gateway instance.
 // It enables monitoring multiple accounts/endpoints of the same provider side by side.
@@ -50,6 +50,8 @@ type Config struct {
 	EnableNotifications  *bool   `json:"enable_notifications,omitempty"`
 	PopupTrigger         string  `json:"popup_trigger,omitempty"`           // "hover" (default) or "click"
 	PopupAutoHideSeconds int     `json:"popup_auto_hide_seconds,omitempty"` // 0 = manual close; >0 = auto-hide after idle seconds when cursor is outside
+	TrayIconStyle        string  `json:"tray_icon_style,omitempty"`         // "liquid" (default), "static", or "dot"
+	TrayIconMode         string  `json:"tray_icon_mode,omitempty"`          // "active" (default), "cycle", or "worst"
 
 	EnableAntigravity bool   `json:"enable_antigravity"`
 	AgyCommand        string `json:"agy_command"`
@@ -102,6 +104,26 @@ func (c Config) EffectivePopupTrigger() string {
 	return "hover"
 }
 
+// EffectiveTrayIconStyle returns "liquid" (default), "static", or "dot".
+func (c Config) EffectiveTrayIconStyle() string {
+	switch c.TrayIconStyle {
+	case "static", "dot":
+		return c.TrayIconStyle
+	default:
+		return "liquid"
+	}
+}
+
+// EffectiveTrayIconMode returns "active" (default), "cycle", or "worst".
+func (c Config) EffectiveTrayIconMode() string {
+	switch c.TrayIconMode {
+	case "cycle", "worst":
+		return c.TrayIconMode
+	default:
+		return "active"
+	}
+}
+
 // EffectiveCodexSessionsDir resolves CodexSessionsDir or defaults dynamically to ~/.codex/sessions.
 func (c Config) EffectiveCodexSessionsDir() string {
 	if c.CodexSessionsDir != "" {
@@ -135,6 +157,8 @@ func Default() Config {
 		CritThresholdPercent: 20,
 		PopupTrigger:         "hover",
 		PopupAutoHideSeconds: 0,
+		TrayIconStyle:        "liquid",
+		TrayIconMode:         "active",
 
 		EnableAntigravity: true,
 		AgyCommand:        "agy",

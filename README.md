@@ -39,7 +39,27 @@
 ## 下载与使用
 
 ### 方式 1：直接下载预编译包（推荐）
-前往 [GitHub Releases](https://github.com/haoyinag/AgentQuota/releases) 下载对应平台的可执行文件，双击运行即可（Windows 无需安装任何运行时）。
+前往 [GitHub Releases](https://github.com/haoyinag/AgentQuota/releases) 下载对应平台安装包：
+
+#### Windows
+- 下载 `agent-quota-windows-amd64.exe`，双击直接运行即可（无需安装任何运行时）。
+
+#### macOS（极简 3 步，兼容 M1~M4 与 Intel）
+1. 下载 **`AgentQuota-macos-universal.dmg`**（通用包，无需区分芯片架构）。
+2. 双击 `.dmg`，将 **`AgentQuota.app`** 拖入右侧 **`Applications`（应用程序）** 文件夹。
+3. 在「应用程序」中双击打开 **AgentQuota**，右上角菜单栏即出现动态水缸图标（点击图标查看全部 Agent 配额与操作菜单）。
+
+> **首次打开若提示“无法验证开发者 / 已损坏”**（因开源免费项目未购买 Apple 商业公证证书）：  
+> 打开 macOS「终端」，复制运行这一行命令即可永久放行并自动启动：
+> ```bash
+> xattr -cr /Applications/AgentQuota.app && open /Applications/AgentQuota.app
+> ```
+
+#### Linux
+- 下载 `agent-quota-linux-amd64.tar.gz`，解压后直接运行：
+  ```bash
+  tar -xzf agent-quota-linux-amd64.tar.gz && ./agent-quota --doctor
+  ```
 
 > **安装与升级建议（避免多路径旧版冲突）**：
 > - 推荐将程序固定存放在单一目录（如 `D:\Tools\agent-quota\agent-quota.exe`）或使用 [Scoop 清单](packaging/scoop/agent-quota.json) 原地覆盖升级；

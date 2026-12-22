@@ -46,9 +46,10 @@ var (
 	procFillRect          = user32.NewProc("FillRect")
 	procDrawTextW         = user32.NewProc("DrawTextW")
 	procIsWindowVisible   = user32.NewProc("IsWindowVisible")
-	procDestroyWindow     = user32.NewProc("DestroyWindow")
-	procSetTimer          = user32.NewProc("SetTimer")
-	procKillTimer         = user32.NewProc("KillTimer")
+	procDestroyWindow         = user32.NewProc("DestroyWindow")
+	procSetTimer              = user32.NewProc("SetTimer")
+	procKillTimer             = user32.NewProc("KillTimer")
+	procSetLayeredWindowAttrs = user32.NewProc("SetLayeredWindowAttributes")
 
 	procCreateSolidBrush = gdi32.NewProc("CreateSolidBrush")
 	procCreatePen        = gdi32.NewProc("CreatePen")
@@ -68,9 +69,12 @@ var (
 
 const (
 	wsPopup          = 0x80000000
-	wsExTopmost      = 0x00000008
-	wsExToolWin      = 0x00000080
-	wsExNoActivate   = 0x08000000
+	wsExTopmost          = 0x00000008
+	wsExToolWin          = 0x00000080
+	wsExLayered          = 0x00080000
+	wsExNoActivate       = 0x08000000
+	lwaAlpha             = 0x00000002
+	spiGetClientAreaAnim = 0x1042
 	swHide           = 0
 	swShowNA         = 8
 	wmPaint          = 0x000F
@@ -102,6 +106,8 @@ const (
 	dtNoPrefix       = 0x00000800
 	psSolid          = 0
 	timerHoverCheck  = 1
+	timerPopupAnim   = 2
+	popupAnimTickMs  = 16
 )
 
 type popupItemHit struct {
@@ -162,11 +168,12 @@ type DetailPopup struct {
 	history         *history.Store
 	dpi             atomic.Uint32
 
-	hoverAnchor     point
-	lastHoverAt     time.Time
-	pinnedIdleSince time.Time
-	pinned          bool
-	view            popupViewState
+	hoverAnchor      point
+	lastHoverAt      time.Time
+	pinnedIdleSince  time.Time
+	pinned           bool
+	view             popupViewState
+	sessionMinHeight int32 // High-water mark height for current open session; prevents top-bar shrink drop-out on view switch
 
 	hoverProviderID   string
 	hoverGroupID      string
@@ -179,6 +186,13 @@ type DetailPopup struct {
 	arrowCursor uintptr
 	handCursor  uintptr
 	ready       chan struct{}
+
+	// Message-loop thread-only animation state (no mutex needed).
+	anim    popupAnimator
+	targetX int32
+	targetY int32
+	targetW int32
+	targetH int32
 }
 
 var (
@@ -289,7 +303,7 @@ func (p *DetailPopup) runMessageLoop() {
 	procRegisterClassExW.Call(uintptr(unsafe.Pointer(&wc)))
 
 	hwnd, _, _ := procCreateWindowExW.Call(
-		wsExTopmost|wsExToolWin|wsExNoActivate,
+		wsExTopmost|wsExToolWin|wsExNoActivate|wsExLayered,
 		uintptr(unsafe.Pointer(className)),
 		uintptr(unsafe.Pointer(title)),
 		wsPopup,
@@ -339,6 +353,11 @@ func popupWndProc(hwnd uintptr, message uint32, wParam, lParam uintptr) (ret uin
 		// Suppress default background erase; paint() renders via offscreen double-buffer.
 		return 1
 	case wmMouseMove:
+		if p.anim.state == popupAnimHiding {
+			p.anim.StartShow(time.Now())
+			procSetTimer.Call(hwnd, timerPopupAnim, popupAnimTickMs, 0)
+			procSetTimer.Call(hwnd, timerHoverCheck, 150, 0)
+		}
 		x := int32(int16(lParam & 0xFFFF))
 		y := int32(int16((lParam >> 16) & 0xFFFF))
 		if p.updateHoverItem(x, y) {
@@ -358,34 +377,37 @@ func popupWndProc(hwnd uintptr, message uint32, wParam, lParam uintptr) (ret uin
 			return 1
 		}
 	case wmLButtonDown:
+		if p.anim.state == popupAnimHiding {
+			return 0
+		}
 		x := int32(int16(lParam & 0xFFFF))
 		y := int32(int16((lParam >> 16) & 0xFFFF))
 		if p.handleClick(x, y) {
-			p.repositionAndShow(false)
+			p.repositionAndShow(false, false)
 			procInvalidateRect.Call(hwnd, 0, 0)
 			return 0
 		}
 	case wmUserHoverShow:
 		vis, _, _ := procIsWindowVisible.Call(hwnd)
-		if vis == 0 {
+		if vis == 0 || p.anim.state == popupAnimHiding {
 			p.mu.Lock()
 			p.pinned = false
 			p.mu.Unlock()
-			p.repositionAndShow(false)
+			p.repositionAndShow(false, true)
 			procSetTimer.Call(hwnd, timerHoverCheck, 150, 0)
 		}
 		return 0
 	case wmUserToggle:
 		vis, _, _ := procIsWindowVisible.Call(hwnd)
-		if vis != 0 {
-			p.hideNow(hwnd)
+		if vis != 0 && p.anim.state != popupAnimHiding {
+			p.beginHide(hwnd)
 		} else {
 			p.mu.Lock()
 			p.pinned = true
 			p.pinnedIdleSince = time.Now()
 			autoHide := p.autoHideSeconds
 			p.mu.Unlock()
-			p.repositionAndShow(true)
+			p.repositionAndShow(true, true)
 			if autoHide > 0 {
 				procSetTimer.Call(hwnd, timerHoverCheck, 150, 0)
 			}
@@ -397,18 +419,19 @@ func popupWndProc(hwnd uintptr, message uint32, wParam, lParam uintptr) (ret uin
 		p.pinnedIdleSince = time.Now()
 		autoHide := p.autoHideSeconds
 		p.mu.Unlock()
-		p.repositionAndShow(true)
+		p.repositionAndShow(true, true)
 		if autoHide > 0 {
 			procSetTimer.Call(hwnd, timerHoverCheck, 150, 0)
 		}
 		return 0
 	case wmUserHide:
+		// Context menu / explicit hide must dismiss immediately without fade overlap.
 		p.hideNow(hwnd)
 		return 0
 	case wmUserRefresh:
 		vis, _, _ := procIsWindowVisible.Call(hwnd)
-		if vis != 0 {
-			p.repositionAndShow(false)
+		if vis != 0 && p.anim.state != popupAnimHiding {
+			p.repositionAndShow(false, false)
 			procInvalidateRect.Call(hwnd, 0, 0)
 		}
 		return 0
@@ -417,19 +440,24 @@ func popupWndProc(hwnd uintptr, message uint32, wParam, lParam uintptr) (ret uin
 			p.checkHoverLeave(hwnd)
 			return 0
 		}
+		if wParam == timerPopupAnim {
+			p.stepAnimation(hwnd)
+			return 0
+		}
 	case wmUserQuit:
 		procKillTimer.Call(hwnd, timerHoverCheck)
+		procKillTimer.Call(hwnd, timerPopupAnim)
 		procDestroyWindow.Call(hwnd)
 		procPostQuitMessage.Call(0)
 		return 0
 	case wmActivate:
 		if (wParam & 0xFFFF) == 0 {
-			p.hideNow(hwnd)
+			p.beginHide(hwnd)
 		}
 		return 0
 	case wmKeyDown:
 		if wParam == vkEscape {
-			p.hideNow(hwnd)
+			p.beginHide(hwnd)
 		}
 		return 0
 	case wmPaint:
@@ -441,11 +469,64 @@ func popupWndProc(hwnd uintptr, message uint32, wParam, lParam uintptr) (ret uin
 	return ret
 }
 
+func systemAnimationsEnabled() bool {
+	var enabled int32 = 1
+	r, _, _ := procSystemParametersW.Call(spiGetClientAreaAnim, 0, uintptr(unsafe.Pointer(&enabled)), 0)
+	if r == 0 {
+		return true
+	}
+	return enabled != 0
+}
+
+func (p *DetailPopup) applyAnimFrame(hwnd uintptr, alpha uint8, offY96 int32) {
+	procSetLayeredWindowAttrs.Call(hwnd, 0, uintptr(alpha), lwaAlpha)
+	dpi := p.currentDPI()
+	y := p.targetY + scalePx(offY96, dpi)
+	const (
+		swpNoSize     = 0x0001
+		swpNoZOrder   = 0x0004
+		swpNoActivate = 0x0010
+	)
+	procSetWindowPos.Call(hwnd, 0, uintptr(p.targetX), uintptr(y), 0, 0, swpNoSize|swpNoZOrder|swpNoActivate)
+}
+
+func (p *DetailPopup) beginHide(hwnd uintptr) {
+	vis, _, _ := procIsWindowVisible.Call(hwnd)
+	if vis == 0 {
+		p.hideNow(hwnd)
+		return
+	}
+	if !systemAnimationsEnabled() {
+		p.hideNow(hwnd)
+		return
+	}
+	if p.anim.state == popupAnimHiding {
+		return
+	}
+	p.anim.StartHide(time.Now())
+	procSetTimer.Call(hwnd, timerPopupAnim, popupAnimTickMs, 0)
+}
+
+func (p *DetailPopup) stepAnimation(hwnd uintptr) {
+	alpha, offY, doneHiding := p.anim.Step(time.Now())
+	if doneHiding {
+		p.hideNow(hwnd)
+		return
+	}
+	p.applyAnimFrame(hwnd, alpha, offY)
+	if !p.anim.IsAnimating() {
+		procKillTimer.Call(hwnd, timerPopupAnim)
+	}
+}
+
 func (p *DetailPopup) hideNow(hwnd uintptr) {
 	procKillTimer.Call(hwnd, timerHoverCheck)
+	procKillTimer.Call(hwnd, timerPopupAnim)
+	p.anim.SnapHidden()
 	procShowWindow.Call(hwnd, swHide)
 	p.mu.Lock()
 	p.pinned = false
+	p.sessionMinHeight = 0
 	p.view.Reset()
 	p.hoverProviderID = ""
 	p.hoverGroupID = ""
@@ -483,7 +564,7 @@ func (p *DetailPopup) checkHoverLeave(hwnd uintptr) {
 			return
 		}
 		if hide {
-			p.hideNow(hwnd)
+			p.beginHide(hwnd)
 		}
 		return
 	}
@@ -505,7 +586,7 @@ func (p *DetailPopup) checkHoverLeave(hwnd uintptr) {
 		return
 	}
 
-	p.hideNow(hwnd)
+	p.beginHide(hwnd)
 }
 
 func (p *DetailPopup) backBtnRect() rect {
@@ -589,6 +670,7 @@ func (p *DetailPopup) isInteractivePoint(x, y int32) bool {
 func (p *DetailPopup) handleClick(x, y int32) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	p.lastHoverAt = time.Now()
 	if p.view.kind == viewDetail && ptInRect(x, y, p.backBtnRect()) {
 		p.view.BackToList()
 		p.hoverProviderID = ""
@@ -729,8 +811,8 @@ func (p *DetailPopup) panelHeightLocked() int32 {
 }
 
 func (p *DetailPopup) calcHeight() int32 {
-	p.mu.RLock()
-	defer p.mu.RUnlock()
+	p.mu.Lock()
+	defer p.mu.Unlock()
 
 	listH := int32(52)
 	groupCount := 0
@@ -764,10 +846,17 @@ func (p *DetailPopup) calcHeight() int32 {
 	if h > 680 {
 		h = 680
 	}
+	// Never shrink within the same open session so top-bar clicks ("?", "!", "← 返回")
+	// never drop the popup below the cursor and trigger accidental hover-leave dismissal.
+	if p.sessionMinHeight > h {
+		h = p.sessionMinHeight
+	} else {
+		p.sessionMinHeight = h
+	}
 	return h
 }
 
-func (p *DetailPopup) repositionAndShow(activate bool) {
+func (p *DetailPopup) repositionAndShow(activate, animate bool) {
 	dpi := getWindowDPI(p.hwnd)
 	p.dpi.Store(dpi)
 
@@ -805,13 +894,31 @@ func (p *DetailPopup) repositionAndShow(activate bool) {
 		y = wa.Top + margin
 	}
 
+	p.targetX = x
+	p.targetY = y
+	p.targetW = width
+	p.targetH = height
+
+	showY := y
+	if animate && systemAnimationsEnabled() {
+		now := time.Now()
+		p.anim.StartShow(now)
+		alpha, offY, _ := p.anim.Step(now)
+		procSetLayeredWindowAttrs.Call(p.hwnd, 0, uintptr(alpha), lwaAlpha)
+		showY = y + scalePx(offY, dpi)
+		procSetTimer.Call(p.hwnd, timerPopupAnim, popupAnimTickMs, 0)
+	} else if !p.anim.IsAnimating() {
+		p.anim.SnapVisible()
+		procSetLayeredWindowAttrs.Call(p.hwnd, 0, 255, lwaAlpha)
+	}
+
 	const swpNoActivate = 0x0010
 	const swpShowWindow = 0x0040
 	flags := uintptr(swpShowWindow)
 	if !activate {
 		flags |= swpNoActivate
 	}
-	procSetWindowPos.Call(p.hwnd, ^uintptr(0), uintptr(x), uintptr(y), uintptr(width), uintptr(height), flags)
+	procSetWindowPos.Call(p.hwnd, ^uintptr(0), uintptr(x), uintptr(showY), uintptr(width), uintptr(height), flags)
 	if activate {
 		procShowWindow.Call(p.hwnd, 5)
 		procSetForegroundWnd.Call(p.hwnd)
