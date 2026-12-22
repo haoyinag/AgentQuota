@@ -5,6 +5,11 @@ All notable changes to `agent-quota` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.3] - 2026-12-22
+
+### Fixed
+- **macOS CGO export signature**: Matched `goMacTrayOnSelectCard(char *, char *)` in `tray_darwin.h` to Go's generated `_cgo_export.h` signature so `macos-15-intel` Universal `.dmg` builds cleanly.
+
 ## [0.6.2] - 2026-12-22
 
 ### Added

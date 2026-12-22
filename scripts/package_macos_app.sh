@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-VERSION="${1:-v0.6.2}"
+VERSION="${1:-v0.6.3}"
 SHORT_VERSION="${VERSION#v}"
 OUT_DIR="dist"
 APP_NAME="AgentQuota"

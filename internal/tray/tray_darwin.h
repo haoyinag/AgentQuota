@@ -25,6 +25,6 @@ void macTrayQuit(void);
 
 extern void goMacTrayOnReady(void);
 extern void goMacTrayOnAction(int cmd);
-extern void goMacTrayOnSelectCard(const char *providerID, const char *groupID);
+extern void goMacTrayOnSelectCard(char *providerID, char *groupID);
 
 #endif
