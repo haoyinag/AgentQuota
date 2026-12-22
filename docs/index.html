@@ -24,19 +24,44 @@
       line-height: 1.6;
     }
     .container { max-width: 960px; margin: 0 auto; padding: 48px 20px 80px; }
-    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 56px; }
+    header { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 56px; }
     .logo { font-size: 20px; font-weight: 700; display: flex; align-items: center; gap: 10px; }
-    .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--green); box-shadow: 0 0 12px rgba(34,197,94,.6); }
-    nav a { color: var(--muted); text-decoration: none; margin-left: 20px; font-size: 14px; }
+    .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--green); box-shadow: 0 0 12px rgba(34,197,94,.65); flex-shrink: 0; }
+    .ver-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 10px;
+      border-radius: 999px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 1.4;
+      color: var(--accent);
+      background: rgba(56, 189, 248, 0.1);
+      border: 1px solid rgba(56, 189, 248, 0.32);
+      text-decoration: none;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    .ver-badge:hover {
+      background: rgba(56, 189, 248, 0.18);
+      border-color: rgba(56, 189, 248, 0.55);
+    }
+    nav { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
+    nav a { color: var(--muted); text-decoration: none; font-size: 14px; }
     nav a:hover { color: var(--text); }
-    .hero { display: grid; grid-template-columns: 1.2fr 1fr; gap: 40px; align-items: center; margin-bottom: 72px; }
+    .hero { display: grid; grid-template-columns: 1.2fr 1fr; gap: 40px; align-items: center; margin-bottom: 68px; }
     @media (max-width: 760px) { .hero { grid-template-columns: 1fr; } }
     h1 { font-size: 38px; line-height: 1.2; margin-bottom: 16px; }
-    .subtitle { color: var(--muted); font-size: 16px; margin-bottom: 28px; }
+    .subtitle { color: var(--muted); font-size: 16px; margin-bottom: 24px; }
+    .pill-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 24px; }
+    .tag {
+      font-size: 12px; color: #d4d4d8; background: rgba(255,255,255,0.05);
+      border: 1px solid var(--border); border-radius: 6px; padding: 3px 9px;
+    }
     .actions { display: flex; gap: 12px; flex-wrap: wrap; }
     .btn {
-      display: inline-block; padding: 11px 20px; border-radius: 8px; font-weight: 600;
-      text-decoration: none; font-size: 14px; border: 1px solid var(--border);
+      display: inline-flex; align-items: center; gap: 6px; padding: 11px 20px; border-radius: 8px; font-weight: 600;
+      text-decoration: none; font-size: 14px; border: 1px solid var(--border); cursor: pointer;
     }
     .btn-primary { background: var(--text); color: #09090b; border-color: var(--text); }
     .btn-secondary { background: var(--card); color: var(--text); }
@@ -45,40 +70,71 @@
       background: var(--card); border: 1px solid #3f3f46; border-radius: 12px;
       padding: 18px 20px; box-shadow: 0 20px 50px rgba(0,0,0,.5);
     }
-    .preview-head { display: flex; justify-content: space-between; padding-bottom: 10px; margin-bottom: 14px; border-bottom: 1px solid var(--border); }
+    .preview-head { display: flex; justify-content: space-between; align-items: center; padding-bottom: 10px; margin-bottom: 14px; border-bottom: 1px solid var(--border); }
     .preview-group { margin-bottom: 14px; }
     .preview-group:last-child { margin-bottom: 0; }
-    .preview-title { font-size: 13px; font-weight: 600; margin-bottom: 6px; color: #e4e4e7; }
+    .preview-title { font-size: 13px; font-weight: 600; margin-bottom: 6px; color: #e4e4e7; display: flex; justify-content: space-between; align-items: center; }
+    .preview-badge { font-size: 10px; color: var(--muted); background: rgba(255,255,255,0.06); padding: 1px 6px; border-radius: 4px; font-weight: 500; }
     .row { display: grid; grid-template-columns: 32px 1fr 44px 66px; align-items: center; gap: 10px; font-size: 12px; margin-bottom: 6px; }
     .track { height: 7px; background: var(--border); border-radius: 4px; overflow: hidden; }
     .fill { height: 100%; border-radius: 4px; }
     .muted { color: var(--muted); }
     .right { text-align: right; }
-    h2 { font-size: 22px; margin: 48px 0 18px; }
+    h2 { font-size: 22px; margin: 52px 0 18px; }
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 16px; }
+    .dl-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
     .feature { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 18px; }
-    .feature h3 { font-size: 15px; margin-bottom: 6px; }
+    .feature h3 { font-size: 15px; margin-bottom: 6px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     .feature p { font-size: 13px; color: var(--muted); }
+    .dl-card { display: flex; flex-direction: column; justify-content: space-between; gap: 14px; }
+    .dl-card .btn { width: 100%; justify-content: center; padding: 9px 14px; font-size: 13px; }
+    .cmd-box {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      background: #111114; border: 1px solid var(--border); border-radius: 8px;
+      padding: 8px 10px; margin-top: 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11.5px; color: #d4d4d8; overflow-x: auto;
+    }
+    .copy-btn {
+      flex-shrink: 0; background: rgba(56,189,248,0.12); color: var(--accent);
+      border: 1px solid rgba(56,189,248,0.3); border-radius: 5px;
+      padding: 3px 8px; font-size: 11px; cursor: pointer;
+    }
+    .copy-btn:hover { background: rgba(56,189,248,0.22); }
     table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 14px; }
     th, td { text-align: left; padding: 12px 14px; border-bottom: 1px solid var(--border); }
     th { color: var(--muted); font-weight: 500; }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12.5px;
+      background: rgba(255,255,255,0.06);
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
     pre {
       background: var(--card); border: 1px solid var(--border); border-radius: 10px;
       padding: 16px; overflow-x: auto; font-size: 13px; color: #e4e4e7; margin-top: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     }
     footer { margin-top: 64px; padding-top: 24px; border-top: 1px solid var(--border); color: var(--muted); font-size: 13px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
     footer a { color: var(--muted); text-decoration: none; }
+    footer a:hover { color: var(--text); }
   </style>
 </head>
 <body>
   <div class="container">
     <header>
-      <div class="logo"><span class="dot"></span> agent-quota</div>
+      <div class="logo">
+        <span class="dot"></span>
+        <span>agent-quota</span>
+        <a id="version-badge" class="ver-badge" href="https://github.com/haoyinag/AgentQuota/releases/latest" target="_blank" rel="noopener">v0.6.3</a>
+      </div>
       <nav>
+        <a href="#download">快速下载</a>
         <a href="#providers">支持的数据源</a>
         <a href="#config">配置说明</a>
-        <a href="https://github.com/haoyinag/AgentQuota/releases" target="_blank">Releases</a>
-        <a href="https://github.com/haoyinag/AgentQuota" target="_blank">GitHub</a>
+        <a href="https://github.com/haoyinag/AgentQuota/releases" target="_blank" rel="noopener">Releases</a>
+        <a href="https://github.com/haoyinag/AgentQuota" target="_blank" rel="noopener">GitHub</a>
       </nav>
     </header>
 
@@ -86,11 +142,17 @@
       <div>
         <h1>一眼掌握所有 AI Coding Agent 剩余配额</h1>
         <p class="subtitle">
-          轻量级原生单文件托盘应用（Go + Win32）。无主界面、零遥测、本地优先。鼠标悬停托盘图标即可查看各 Agent 剩余比例、重置倒计时与 API 余额。
+          纯 Go 原生跨端轻量状态栏工具（Windows Win32 / macOS Cocoa 毛玻璃面板 / Linux CLI）。无主窗口、零遥测、零模型 Token 消耗，0.5 秒扫读所有 Agent 剩余配额、重置倒计时与 API 余额。
         </p>
+        <div class="pill-row">
+          <span class="tag">动态水缸图标</span>
+          <span class="tag">Windows + macOS 原生 UI</span>
+          <span class="tag">24h 消耗趋势图</span>
+          <span class="tag">本地优先 · 零遥测</span>
+        </div>
         <div class="actions">
-          <a class="btn btn-primary" href="https://github.com/haoyinag/AgentQuota/releases" target="_blank">下载最新版本</a>
-          <a class="btn btn-secondary" href="https://github.com/haoyinag/AgentQuota" target="_blank">查看源码</a>
+          <a id="hero-download-btn" class="btn btn-primary" href="https://github.com/haoyinag/AgentQuota/releases/latest" target="_blank" rel="noopener">下载最新版本 (<span data-latest-ver>v0.6.3</span>)</a>
+          <a class="btn btn-secondary" href="https://github.com/haoyinag/AgentQuota" target="_blank" rel="noopener">查看源码</a>
         </div>
       </div>
 
@@ -100,19 +162,52 @@
           <span class="muted" style="font-size:12px;">更新 19:08:50</span>
         </div>
         <div class="preview-group">
-          <div class="preview-title">Antigravity · Gemini Models</div>
+          <div class="preview-title"><span>Antigravity · Gemini Models</span><span class="preview-badge">订阅</span></div>
           <div class="row"><span class="muted">5h</span><div class="track"><div class="fill" style="width:87%;background:var(--green)"></div></div><span class="right">87%</span><span class="muted right">2h 59m</span></div>
           <div class="row"><span class="muted">周</span><div class="track"><div class="fill" style="width:83%;background:var(--green)"></div></div><span class="right">83%</span><span class="muted right">3d 15h</span></div>
         </div>
         <div class="preview-group">
-          <div class="preview-title">Antigravity · Claude &amp; GPT</div>
+          <div class="preview-title"><span>Antigravity · Claude &amp; GPT</span><span class="preview-badge">订阅</span></div>
           <div class="row"><span class="muted">5h</span><div class="track"><div class="fill" style="width:100%;background:var(--green)"></div></div><span class="right">100%</span><span class="muted right">未消耗</span></div>
           <div class="row"><span class="muted">周</span><div class="track"><div class="fill" style="width:36%;background:var(--yellow)"></div></div><span class="right">36%</span><span class="muted right">3d 20h</span></div>
         </div>
         <div class="preview-group">
-          <div class="preview-title">VS Code Codex</div>
+          <div class="preview-title"><span>VS Code Codex</span><span class="preview-badge">订阅</span></div>
           <div class="row"><span class="muted">5h</span><div class="track"><div class="fill" style="width:89%;background:var(--green)"></div></div><span class="right">89%</span><span class="muted right">4h 22m</span></div>
           <div class="row"><span class="muted">周</span><div class="track"><div class="fill" style="width:54%;background:var(--green)"></div></div><span class="right">54%</span><span class="muted right">5d 13h</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="download">
+      <h2>快速下载（<span data-latest-ver>v0.6.3</span>）</h2>
+      <div class="dl-grid">
+        <div class="feature dl-card">
+          <div>
+            <h3>Windows <span class="preview-badge">amd64</span></h3>
+            <p>单文件绿色版，无需安装。双击后直接驻留右下角托盘，支持动态水缸图标、Hover/Click 双模式与 60fps 丝滑显隐动画。</p>
+          </div>
+          <a class="btn btn-primary" href="https://github.com/haoyinag/AgentQuota/releases/latest/download/agent-quota-windows-amd64.exe" target="_blank" rel="noopener">下载 .exe</a>
+        </div>
+
+        <div class="feature dl-card">
+          <div>
+            <h3>macOS <span class="preview-badge">Apple Silicon &amp; Intel</span></h3>
+            <p>通用 <code>AgentQuota.app</code> 安装镜像，原生毛玻璃 <code>NSPopover</code> 面板 + Retina 菜单栏水缸图标。拖入「应用程序」后首次运行若提示未验证开发者，执行：</p>
+            <div class="cmd-box">
+              <span id="mac-cmd">xattr -cr /Applications/AgentQuota.app &amp;&amp; open /Applications/AgentQuota.app</span>
+              <button class="copy-btn" type="button" onclick="copyMacCmd(this)">复制</button>
+            </div>
+          </div>
+          <a class="btn btn-primary" href="https://github.com/haoyinag/AgentQuota/releases/latest/download/AgentQuota-macos-universal.dmg" target="_blank" rel="noopener">下载 Universal .dmg</a>
+        </div>
+
+        <div class="feature dl-card">
+          <div>
+            <h3>Linux <span class="preview-badge">amd64</span></h3>
+            <p>支持 <code>--once</code> / <code>--json</code> 标准输出与 <code>SIGHUP</code> 热重载，轻松集成至 Waybar、Polybar、tmux 或状态栏脚本。</p>
+          </div>
+          <a class="btn btn-secondary" href="https://github.com/haoyinag/AgentQuota/releases/latest/download/agent-quota-linux-amd64.tar.gz" target="_blank" rel="noopener">下载 .tar.gz</a>
         </div>
       </div>
     </section>
@@ -121,20 +216,20 @@
       <h2>核心特性</h2>
       <div class="grid">
         <div class="feature">
-          <h3>原生轻量、高 DPI 零闪烁</h3>
-          <p>纯 Go 单文件零外部依赖，支持 PerMonitorV2 高分屏缩放与 GDI 离屏双缓冲，无黑框、零闪烁。</p>
+          <h3>动态水缸图标 &amp; 活跃绑定</h3>
+          <p>DPI 原生 2×2 超采样水晶水缸，水纹随剩余水位实时波动；自动锁定最近活跃 Agent，空闲时温和轮播切换。</p>
         </div>
         <div class="feature">
-          <h3>Hover / Click 双模式 &amp; 原地详情</h3>
-          <p>右键一键切换悬停或点击弹出；点击任意条目原地展开精确重置时间、模型明细与 24h 迷你走势图 / ETA。</p>
+          <h3>跨端原生体验、零依赖</h3>
+          <p>纯 Go + 原生 OS API（Win32 双缓冲与动画 / macOS 原生毛玻璃 Popover），拒绝 Electron 与 WebView 内存开销。</p>
         </div>
         <div class="feature">
-          <h3>主动提醒 &amp; 热重载 &amp; 多账号消歧</h3>
-          <p>低余量系统通知（同周期防打扰）、多账号自动消歧微标、修改配置右键一键热重载。</p>
+          <h3>原地详情 &amp; 24h 走势图</h3>
+          <p>点击任意 Agent 卡片原地切换详情页，查看精确重置时间、模型明细、24h 消耗趋势图与预计耗尽时间（ETA）。</p>
         </div>
         <div class="feature">
-          <h3>跨端 &amp; 一句话 AI 自动接入</h3>
-          <p>内置「一键复制接入提示词」与 <code>--doctor</code> 自检，支持 <code>--once --json</code> 无缝对接 macOS/Linux 状态栏。</p>
+          <h3>主动提醒 &amp; AI 自动接入</h3>
+          <p>低余量系统通知、多账号自动消歧、Antigravity 缺 CLI 引导；内置「一键复制接入提示词」与 <code>--doctor</code> 自检。</p>
         </div>
       </div>
     </section>
@@ -161,13 +256,15 @@
 
     <section id="config">
       <h2>快速配置</h2>
-      <p class="muted" style="font-size:14px;">首次运行自动在系统配置目录生成 <code>config.json</code>（Windows 可右键托盘「打开配置目录」直接访问）：</p>
+      <p class="muted" style="font-size:14px;">首次运行自动在系统配置目录生成 <code>config.json</code>（Windows 右键托盘 / macOS 点击菜单栏 <code>⋯</code>「打开配置目录」即可直达）：</p>
       <pre>{
   "local_refresh_seconds": 12,
   "remote_refresh_seconds": 60,
   "warn_threshold_percent": 50,
   "crit_threshold_percent": 20,
   "enable_notifications": true,
+  "tray_icon_style": "liquid",
+  "tray_icon_mode": "active",
   "popup_trigger": "hover",
   "popup_auto_hide_seconds": 0,
   "deepseek_api_key": "",
@@ -177,9 +274,43 @@
     </section>
 
     <footer>
-      <span>MIT License · agent-quota</span>
-      <a href="https://github.com/haoyinag/AgentQuota" target="_blank">GitHub Repository</a>
+      <span>MIT License · agent-quota <span data-latest-ver>v0.6.3</span></span>
+      <a href="https://github.com/haoyinag/AgentQuota" target="_blank" rel="noopener">GitHub Repository</a>
     </footer>
   </div>
+
+  <script>
+    function copyMacCmd(btn) {
+      const text = document.getElementById("mac-cmd").textContent;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => {
+          btn.textContent = "已复制";
+          setTimeout(() => { btn.textContent = "复制"; }, 1800);
+        });
+      }
+    }
+
+    (async function syncLatestVersion() {
+      try {
+        const res = await fetch("https://api.github.com/repos/haoyinag/AgentQuota/releases/latest", {
+          headers: { "Accept": "application/vnd.github+json" }
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        const tag = (data && data.tag_name) ? String(data.tag_name).trim() : "";
+        if (!tag) return;
+        const badge = document.getElementById("version-badge");
+        if (badge) {
+          badge.textContent = tag;
+          if (data.html_url) badge.href = data.html_url;
+        }
+        const heroBtn = document.getElementById("hero-download-btn");
+        if (heroBtn && data.html_url) heroBtn.href = data.html_url;
+        document.querySelectorAll("[data-latest-ver]").forEach((el) => {
+          el.textContent = tag;
+        });
+      } catch (_) {}
+    })();
+  </script>
 </body>
 </html>
