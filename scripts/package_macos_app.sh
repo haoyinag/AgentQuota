@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-VERSION="${1:-v0.5.0}"
+VERSION="${1:-v0.6.1}"
 SHORT_VERSION="${VERSION#v}"
 OUT_DIR="dist"
 APP_NAME="AgentQuota"
@@ -17,6 +17,7 @@ rm -rf "${APP_DIR}" "${ICONSET_DIR}" "${DMG_STAGE}" \
   "${OUT_DIR}/${APP_NAME}-macos-universal.dmg"
 mkdir -p "${MACOS_DIR}" "${RESOURCES_DIR}"
 
+export MACOSX_DEPLOYMENT_TARGET="12.0"
 LDFLAGS="-s -w -X github.com/haoyinag/agent-quota/internal/config.Version=${VERSION}"
 
 echo "==> Building macOS arm64 (CGO Cocoa)..."

@@ -10,7 +10,7 @@ jobs:
   test-and-build:
     strategy:
       matrix:
-        os: [windows-latest, ubuntu-latest, macos-latest]
+        os: [windows-latest, ubuntu-latest, macos-15-intel]
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout
@@ -32,7 +32,7 @@ jobs:
         run: go build -ldflags "-H=windowsgui -s -w" -o dist/agent-quota.exe ./cmd/agent-quota
 
       - name: Build macOS native Cocoa binary
-        if: matrix.os == 'macos-latest'
+        if: matrix.os == 'macos-15-intel'
         run: CGO_ENABLED=1 go build -ldflags "-s -w" -o dist/agent-quota-darwin ./cmd/agent-quota
 
       - name: Cross-compile macOS & Linux

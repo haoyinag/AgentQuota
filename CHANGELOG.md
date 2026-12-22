@@ -5,6 +5,12 @@ All notable changes to `agent-quota` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.1] - 2026-12-22
+
+### Fixed
+- **macOS CI/Release runner availability**: Switched GitHub Actions macOS runner from `macos-latest` to `macos-15-intel` to bypass hosted Apple Silicon runner pool starvation while still producing Universal (`arm64` + `amd64`) macOS builds.
+- **macOS deployment target consistency**: Explicitly exported `MACOSX_DEPLOYMENT_TARGET=12.0` in `scripts/package_macos_app.sh` to match `LSMinimumSystemVersion` (`12.0`) in `Info.plist`.
+
 ## [0.6.0] - 2026-12-22
 
 ### Added
