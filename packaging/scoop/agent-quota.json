@@ -1,11 +1,12 @@
 {
-  "version": "0.5.0",
+  "version": "0.6.4",
   "description": "Lightweight local-first system tray monitor for AI Coding Agent quotas and API balances.",
   "homepage": "https://haoyinag.github.io/AgentQuota/",
   "license": "MIT",
   "architecture": {
     "64bit": {
-      "url": "https://github.com/haoyinag/AgentQuota/releases/download/v0.5.0/agent-quota-windows-amd64.exe#/agent-quota.exe"
+      "url": "https://github.com/haoyinag/AgentQuota/releases/download/v0.6.4/agent-quota-windows-amd64.exe#/agent-quota.exe",
+      "hash": "3ffa200a5e26e1e0335fd5afcb45fbca322fafc1a19c3b98cadea567f1868b78"
     }
   },
   "bin": "agent-quota.exe",
@@ -21,7 +22,11 @@
   "autoupdate": {
     "architecture": {
       "64bit": {
-        "url": "https://github.com/haoyinag/AgentQuota/releases/download/v$version/agent-quota-windows-amd64.exe#/agent-quota.exe"
+        "url": "https://github.com/haoyinag/AgentQuota/releases/download/v$version/agent-quota-windows-amd64.exe#/agent-quota.exe",
+        "hash": {
+          "url": "$baseurl/SHA256SUMS.txt",
+          "regex": "$sha256\\s+agent-quota-windows-amd64\\.exe"
+        }
       }
     }
   }

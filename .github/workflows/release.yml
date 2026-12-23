@@ -70,9 +70,13 @@ jobs:
   publish:
     needs: [build-windows-linux, build-macos]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     steps:
       - name: Download all artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true
@@ -81,6 +85,15 @@ jobs:
         run: |
           cd dist
           sha256sum agent-quota-windows-amd64.exe agent-quota-linux-amd64.tar.gz AgentQuota-macos-universal.dmg AgentQuota-macos-universal.zip > SHA256SUMS.txt
+
+      - name: Generate GitHub Artifact Attestations
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: |
+            dist/agent-quota-windows-amd64.exe
+            dist/agent-quota-linux-amd64.tar.gz
+            dist/AgentQuota-macos-universal.dmg
+            dist/AgentQuota-macos-universal.zip
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3

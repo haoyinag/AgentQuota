@@ -19,7 +19,7 @@ Security fixes are provided for the latest minor release line:
   - **VS Code Codex** and **Claude Code** are strictly local read-only file scanners (`~/.codex/sessions` and `~/.claude/projects`).
   - **API-key providers** (DeepSeek, OpenRouter, Moonshot, SiliconFlow, One-API) are opt-in and only read keys you explicitly configure in your local `config.json` or environment variables.
   - Credentials are never logged, printed by `--doctor`, or sent anywhere other than the provider's official/configured API endpoint.
-- **Release Integrity**: Every official release on [GitHub Releases](https://github.com/haoyinag/AgentQuota/releases) is built by GitHub Actions and includes a `SHA256SUMS.txt` checksum file.
+- **Release Integrity**: Every official release on [GitHub Releases](https://github.com/haoyinag/AgentQuota/releases) is built by GitHub Actions, includes a `SHA256SUMS.txt` checksum file, and publishes [GitHub Artifact Attestations](https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations) (verify with `gh attestation verify <artifact> --repo haoyinag/AgentQuota`).
 
 ---
 
