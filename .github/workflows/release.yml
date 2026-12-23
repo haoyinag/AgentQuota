@@ -105,3 +105,46 @@ jobs:
             dist/AgentQuota-macos-universal.dmg
             dist/AgentQuota-macos-universal.zip
             dist/SHA256SUMS.txt
+
+      - name: Check external package-manager sync token
+        id: check-token
+        env:
+          RELEASE_BOT_TOKEN: ${{ secrets.RELEASE_BOT_TOKEN }}
+        run: |
+          if [ -n "${RELEASE_BOT_TOKEN}" ]; then
+            echo "has_token=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_token=false" >> "$GITHUB_OUTPUT"
+            echo "RELEASE_BOT_TOKEN secret not configured; skipping Homebrew Tap & WinGet sync."
+          fi
+
+      - name: Update Homebrew Tap (haoyinag/homebrew-tap)
+        if: steps.check-token.outputs.has_token == 'true'
+        continue-on-error: true
+        env:
+          RELEASE_BOT_TOKEN: ${{ secrets.RELEASE_BOT_TOKEN }}
+        run: |
+          VER="${GITHUB_REF_NAME#v}"
+          DMG_SHA="$(awk '/AgentQuota-macos-universal\.dmg$/ {print $1}' dist/SHA256SUMS.txt)"
+          git clone --depth 1 "https://x-access-token:${RELEASE_BOT_TOKEN}@github.com/haoyinag/homebrew-tap.git" /tmp/homebrew-tap
+          cd /tmp/homebrew-tap
+          sed -i -E \
+            -e "s/version \"[^\"]+\"/version \"${VER}\"/" \
+            -e "s/sha256 \"[0-9a-fA-F]{64}\"/sha256 \"${DMG_SHA}\"/" \
+            Casks/agent-quota.rb
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet; then
+            git add Casks/agent-quota.rb
+            git commit -m "chore(cask): bump agent-quota to ${VER}"
+            git push origin HEAD
+          fi
+
+      - name: Publish WinGet Package Update
+        if: steps.check-token.outputs.has_token == 'true'
+        continue-on-error: true
+        uses: vedantmgoyal9/winget-releaser@v2
+        with:
+          identifier: haoyinag.AgentQuota
+          installers-regex: 'agent-quota-windows-amd64\.exe$'
+          token: ${{ secrets.RELEASE_BOT_TOKEN }}
