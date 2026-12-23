@@ -13,11 +13,11 @@ import (
 )
 
 const (
-	maxRetention   = 7 * 24 * time.Hour
-	maxSamples     = 2000
-	minSampleGap   = 15 * time.Minute
-	minValueDelta  = 0.1
-	compactEvery   = 200
+	maxRetention  = 7 * 24 * time.Hour
+	maxSamples    = 2000
+	minSampleGap  = 15 * time.Minute
+	minValueDelta = 0.1
+	compactEvery  = 200
 )
 
 // Sample represents a single lightweight metric data point stored in history.jsonl.

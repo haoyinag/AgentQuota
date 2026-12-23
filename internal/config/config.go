@@ -12,13 +12,13 @@ import (
 const AppName = "agent-quota"
 
 // Version is the semantic version string, overridable via -ldflags "-X github.com/haoyinag/agent-quota/internal/config.Version=...".
-var Version = "v0.6.3"
+var Version = "v0.6.4"
 
 // BalanceAccountConfig defines an additional balance-platform account or gateway instance.
 // It enables monitoring multiple accounts/endpoints of the same provider side by side.
 type BalanceAccountConfig struct {
-	Provider string `json:"provider"`           // "deepseek" | "openrouter" | "moonshot" | "siliconflow" | "oneapi"
-	Label    string `json:"label,omitempty"`    // Optional display alias (e.g. "公司", "个人", "A站")
+	Provider string `json:"provider"`        // "deepseek" | "openrouter" | "moonshot" | "siliconflow" | "oneapi"
+	Label    string `json:"label,omitempty"` // Optional display alias (e.g. "公司", "个人", "A站")
 	APIKey   string `json:"api_key,omitempty"`
 	Endpoint string `json:"endpoint,omitempty"` // Full API URL; for "oneapi", base URL
 	Currency string `json:"currency,omitempty"` // Only used by "oneapi" (default "USD")

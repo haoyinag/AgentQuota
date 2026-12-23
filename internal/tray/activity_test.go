@@ -70,7 +70,7 @@ func TestActivityTracker_ActiveOverridesStaleCritical(t *testing.T) {
 
 	snaps := []model.Snapshot{
 		makePercentSnap("antigravity", "antigravity", 12, time.Time{}), // Idle critical
-		makePercentSnap("codex", "codex", 80, t0),                       // Active right now
+		makePercentSnap("codex", "codex", 80, t0),                      // Active right now
 	}
 	tr.Update(snaps, t0)
 

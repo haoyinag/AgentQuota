@@ -1,0 +1,39 @@
+name: New Agent / Provider Request
+description: Suggest a new AI Coding Agent or API balance provider to support
+title: "[Provider]: "
+labels: ["enhancement", "provider"]
+body:
+  - type: input
+    id: name
+    attributes:
+      label: Agent / Platform Name
+      placeholder: e.g. Cursor, GitHub Copilot, Gemini CLI, Zhipu GLM
+    validations:
+      required: true
+
+  - type: dropdown
+    id: method
+    attributes:
+      label: Data Collection Method
+      options:
+        - Local read-only log / SQLite / JSONL files
+        - Official local CLI command
+        - Official HTTP balance / quota API
+        - OpenAI / One-API compatible endpoint
+        - Not sure
+    validations:
+      required: true
+
+  - type: textarea
+    id: source
+    attributes:
+      label: Quota / Balance Data Source Details
+      description: Share the official API endpoint, CLI command, or local file path & sample schema (redact any secrets).
+    validations:
+      required: true
+
+  - type: textarea
+    id: notes
+    attributes:
+      label: Additional Context
+      description: Optional — links to official docs or display preferences (5h/weekly %, currency balance, tokens).

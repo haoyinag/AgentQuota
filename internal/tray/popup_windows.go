@@ -22,92 +22,92 @@ var (
 	gdi32   = syscall.NewLazyDLL("gdi32.dll")
 	shell32 = syscall.NewLazyDLL("shell32.dll")
 
-	procRegisterClassExW  = user32.NewProc("RegisterClassExW")
-	procCreateWindowExW   = user32.NewProc("CreateWindowExW")
-	procShowWindow        = user32.NewProc("ShowWindow")
-	procUpdateWindow      = user32.NewProc("UpdateWindow")
-	procSetForegroundWnd  = user32.NewProc("SetForegroundWindow")
-	procSetWindowPos      = user32.NewProc("SetWindowPos")
-	procGetWindowRect     = user32.NewProc("GetWindowRect")
-	procGetCursorPos      = user32.NewProc("GetCursorPos")
-	procLoadCursorW       = user32.NewProc("LoadCursorW")
-	procSetCursor         = user32.NewProc("SetCursor")
-	procScreenToClient    = user32.NewProc("ScreenToClient")
-	procGetMessageW       = user32.NewProc("GetMessageW")
-	procTranslateMessage  = user32.NewProc("TranslateMessage")
-	procDispatchMessageW  = user32.NewProc("DispatchMessageW")
-	procPostMessageW      = user32.NewProc("PostMessageW")
-	procPostQuitMessage   = user32.NewProc("PostQuitMessage")
-	procDefWindowProcW    = user32.NewProc("DefWindowProcW")
-	procBeginPaint        = user32.NewProc("BeginPaint")
-	procEndPaint          = user32.NewProc("EndPaint")
-	procInvalidateRect    = user32.NewProc("InvalidateRect")
-	procSystemParametersW = user32.NewProc("SystemParametersInfoW")
-	procFillRect          = user32.NewProc("FillRect")
-	procDrawTextW         = user32.NewProc("DrawTextW")
-	procIsWindowVisible   = user32.NewProc("IsWindowVisible")
+	procRegisterClassExW      = user32.NewProc("RegisterClassExW")
+	procCreateWindowExW       = user32.NewProc("CreateWindowExW")
+	procShowWindow            = user32.NewProc("ShowWindow")
+	procUpdateWindow          = user32.NewProc("UpdateWindow")
+	procSetForegroundWnd      = user32.NewProc("SetForegroundWindow")
+	procSetWindowPos          = user32.NewProc("SetWindowPos")
+	procGetWindowRect         = user32.NewProc("GetWindowRect")
+	procGetCursorPos          = user32.NewProc("GetCursorPos")
+	procLoadCursorW           = user32.NewProc("LoadCursorW")
+	procSetCursor             = user32.NewProc("SetCursor")
+	procScreenToClient        = user32.NewProc("ScreenToClient")
+	procGetMessageW           = user32.NewProc("GetMessageW")
+	procTranslateMessage      = user32.NewProc("TranslateMessage")
+	procDispatchMessageW      = user32.NewProc("DispatchMessageW")
+	procPostMessageW          = user32.NewProc("PostMessageW")
+	procPostQuitMessage       = user32.NewProc("PostQuitMessage")
+	procDefWindowProcW        = user32.NewProc("DefWindowProcW")
+	procBeginPaint            = user32.NewProc("BeginPaint")
+	procEndPaint              = user32.NewProc("EndPaint")
+	procInvalidateRect        = user32.NewProc("InvalidateRect")
+	procSystemParametersW     = user32.NewProc("SystemParametersInfoW")
+	procFillRect              = user32.NewProc("FillRect")
+	procDrawTextW             = user32.NewProc("DrawTextW")
+	procIsWindowVisible       = user32.NewProc("IsWindowVisible")
 	procDestroyWindow         = user32.NewProc("DestroyWindow")
 	procSetTimer              = user32.NewProc("SetTimer")
 	procKillTimer             = user32.NewProc("KillTimer")
 	procSetLayeredWindowAttrs = user32.NewProc("SetLayeredWindowAttributes")
 
-	procCreateSolidBrush = gdi32.NewProc("CreateSolidBrush")
-	procCreatePen        = gdi32.NewProc("CreatePen")
-	procSelectObject     = gdi32.NewProc("SelectObject")
-	procDeleteObject     = gdi32.NewProc("DeleteObject")
-	procSetBkMode        = gdi32.NewProc("SetBkMode")
-	procSetTextColor     = gdi32.NewProc("SetTextColor")
-	procCreateFontW          = gdi32.NewProc("CreateFontW")
-	procRoundRect            = gdi32.NewProc("RoundRect")
-	procMoveToEx             = gdi32.NewProc("MoveToEx")
-	procLineTo               = gdi32.NewProc("LineTo")
-	procCreateCompatibleDC   = gdi32.NewProc("CreateCompatibleDC")
-	procCreateCompatibleBmp  = gdi32.NewProc("CreateCompatibleBitmap")
-	procDeleteDC             = gdi32.NewProc("DeleteDC")
-	procBitBlt               = gdi32.NewProc("BitBlt")
+	procCreateSolidBrush    = gdi32.NewProc("CreateSolidBrush")
+	procCreatePen           = gdi32.NewProc("CreatePen")
+	procSelectObject        = gdi32.NewProc("SelectObject")
+	procDeleteObject        = gdi32.NewProc("DeleteObject")
+	procSetBkMode           = gdi32.NewProc("SetBkMode")
+	procSetTextColor        = gdi32.NewProc("SetTextColor")
+	procCreateFontW         = gdi32.NewProc("CreateFontW")
+	procRoundRect           = gdi32.NewProc("RoundRect")
+	procMoveToEx            = gdi32.NewProc("MoveToEx")
+	procLineTo              = gdi32.NewProc("LineTo")
+	procCreateCompatibleDC  = gdi32.NewProc("CreateCompatibleDC")
+	procCreateCompatibleBmp = gdi32.NewProc("CreateCompatibleBitmap")
+	procDeleteDC            = gdi32.NewProc("DeleteDC")
+	procBitBlt              = gdi32.NewProc("BitBlt")
 )
 
 const (
-	wsPopup          = 0x80000000
+	wsPopup              = 0x80000000
 	wsExTopmost          = 0x00000008
 	wsExToolWin          = 0x00000080
 	wsExLayered          = 0x00080000
 	wsExNoActivate       = 0x08000000
 	lwaAlpha             = 0x00000002
 	spiGetClientAreaAnim = 0x1042
-	swHide           = 0
-	swShowNA         = 8
-	wmPaint          = 0x000F
-	wmEraseBkgnd     = 0x0014
-	wmActivate       = 0x0006
-	srccopy          = 0x00CC0020
-	wmKeyDown        = 0x0100
-	wmLButtonDown    = 0x0201
-	wmSetCursor      = 0x0020
-	wmTimer          = 0x0113
-	wmUserToggle     = 0x0400 + 1
-	wmUserRefresh    = 0x0400 + 2
-	wmUserQuit       = 0x0400 + 3
-	wmUserHoverShow  = 0x0400 + 4
-	wmUserHide       = 0x0400 + 5
-	wmUserShowPinned = 0x0400 + 6
-	vkEscape         = 0x1B
-	idcArrow         = 32512
-	idcHand          = 32649
-	spiGetWorkArea   = 0x0030
-	transparentBk    = 1
-	dtLeft           = 0x00000000
-	dtCenter         = 0x00000001
-	dtRight          = 0x00000002
-	dtWordBreak      = 0x00000010
-	dtSingleLine     = 0x00000020
-	dtVCenter        = 0x00000004
-	dtEndEllipsis    = 0x00008000
-	dtNoPrefix       = 0x00000800
-	psSolid          = 0
-	timerHoverCheck  = 1
-	timerPopupAnim   = 2
-	popupAnimTickMs  = 16
+	swHide               = 0
+	swShowNA             = 8
+	wmPaint              = 0x000F
+	wmEraseBkgnd         = 0x0014
+	wmActivate           = 0x0006
+	srccopy              = 0x00CC0020
+	wmKeyDown            = 0x0100
+	wmLButtonDown        = 0x0201
+	wmSetCursor          = 0x0020
+	wmTimer              = 0x0113
+	wmUserToggle         = 0x0400 + 1
+	wmUserRefresh        = 0x0400 + 2
+	wmUserQuit           = 0x0400 + 3
+	wmUserHoverShow      = 0x0400 + 4
+	wmUserHide           = 0x0400 + 5
+	wmUserShowPinned     = 0x0400 + 6
+	vkEscape             = 0x1B
+	idcArrow             = 32512
+	idcHand              = 32649
+	spiGetWorkArea       = 0x0030
+	transparentBk        = 1
+	dtLeft               = 0x00000000
+	dtCenter             = 0x00000001
+	dtRight              = 0x00000002
+	dtWordBreak          = 0x00000010
+	dtSingleLine         = 0x00000020
+	dtVCenter            = 0x00000004
+	dtEndEllipsis        = 0x00008000
+	dtNoPrefix           = 0x00000800
+	psSolid              = 0
+	timerHoverCheck      = 1
+	timerPopupAnim       = 2
+	popupAnimTickMs      = 16
 )
 
 type popupItemHit struct {
@@ -159,9 +159,9 @@ type wndClassEx struct {
 
 // DetailPopup manages a lightweight borderless always-on-top Win32 detail card.
 type DetailPopup struct {
-	mu        sync.RWMutex
-	snapshots []model.Snapshot
-	updatedAt time.Time
+	mu              sync.RWMutex
+	snapshots       []model.Snapshot
+	updatedAt       time.Time
 	warnPct         float64
 	critPct         float64
 	autoHideSeconds int

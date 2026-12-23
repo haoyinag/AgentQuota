@@ -5,6 +5,13 @@ All notable changes to `agent-quota` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.4] - 2026-12-23
+
+### Added
+- **Bilingual GitHub homepage & showcase visuals**: Switched default `README.md` to English with a top-level language switcher to `README_zh.md`, added a looping interactive showcase GIF (`docs/assets/demo.gif`) and `1280×640` GitHub Social Preview (`docs/assets/social-preview.png`), and upgraded `docs/agent-setup-prompt.md` to English + Simplified Chinese.
+- **Open-source community governance & templates**: Added `CODE_OF_CONDUCT.md`, `.github/PULL_REQUEST_TEMPLATE.md`, structured YAML Issue Forms (`bug_report.yml`, `feature_request.yml`, `provider_request.yml`, `config.yml`), and `.github/dependabot.yml`.
+- **Hardened CI & updated documentation**: Added least-privilege `permissions`, `gofmt` formatting gate, and Linux/macOS `-race` test checks to `.github/workflows/ci.yml`; expanded `CONTRIBUTING.md`, `SECURITY.md`, and `docs/ROADMAP.md`.
+
 ## [0.6.3] - 2026-12-22
 
 ### Fixed

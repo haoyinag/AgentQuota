@@ -45,10 +45,10 @@ const (
 	smCxSmIcon   = 49
 	biBitfields  = 3
 	dibRGBColors = 0
-	wmCommand      = 0x0111
-	wmMouseMove    = 0x0200
-	wmLButtonUp    = 0x0202
-	wmRButtonUp    = 0x0205
+	wmCommand    = 0x0111
+	wmMouseMove  = 0x0200
+	wmLButtonUp  = 0x0202
+	wmRButtonUp  = 0x0205
 
 	mfString    = 0x00000000
 	mfChecked   = 0x00000008

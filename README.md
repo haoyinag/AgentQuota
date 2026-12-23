@@ -1,101 +1,126 @@
 # Agent Quota (`agent-quota`)
 
-[![CI](https://github.com/haoyinag/AgentQuota/actions/workflows/ci.yml/badge.svg)](https://github.com/haoyinag/AgentQuota/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/haoyinag/AgentQuota)](https://github.com/haoyinag/AgentQuota/releases)
-[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+<p align="center">
+  <strong>English</strong> | <a href="README_zh.md">简体中文</a>
+</p>
 
-轻量级多 AI Coding Agent 配额与余额监控工具（单文件原生 Go，无主窗口、零外部依赖、零遥测）。  
-帮助你在多 Agent 协同开发时，随时一眼掌握各平台剩余配额与重置倒计时，合理分配任务。
+<p align="center">
+  <a href="https://github.com/haoyinag/AgentQuota/actions/workflows/ci.yml"><img src="https://github.com/haoyinag/AgentQuota/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/haoyinag/AgentQuota/releases"><img src="https://img.shields.io/github/v/release/haoyinag/AgentQuota" alt="Release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-green.svg" alt="License: MIT"></a>
+  <a href="https://go.dev/"><img src="https://img.shields.io/badge/Go-1.24+-00ADD8.svg" alt="Go 1.24+"></a>
+</p>
+
+A lightweight, native multi-AI Coding Agent quota and balance monitor written in pure Go — **single binary, zero external UI/runtime dependencies, zero telemetry, local-first**.  
+Designed for **0.5-second glance decisions** when working across multiple AI coding agents, giving you instant visibility into remaining quotas, reset countdowns, burn-rate ETAs, and API balances.
+
+<p align="center">
+  <img src="docs/assets/demo.gif" alt="Agent Quota Demo — Dynamic Water-Tank Icon, Overview Cards, and 24h Sparkline Drill-Down" width="840">
+</p>
 
 ---
 
-## 核心特性
+## Key Features
 
-- **无主界面、零打扰**：Windows 下仅常驻系统托盘，不占任务栏，子进程静默执行（`CREATE_NO_WINDOW` 无黑框）。
-- **Hover 即看详情浮窗**：鼠标悬停托盘图标直接弹出暗色无边框置顶浮窗（展示进度条、剩余比例、重置倒计时与 API 余额），移开自动隐藏。
-- **动态状态图标**：根据最低余量自动切换托盘图标颜色（`>=50%` 绿、`20%~49%` 黄、`<20%` 或余额耗尽 红、异常灰）。
-- **双速异步刷新 + 本地缓存**：本地数据源默认 12 秒刷新，远端数据源默认 60 秒后台异步拉取；自动缓存最新快照至 `cache.json`，重启秒开即见。
-- **Auto-Discovery 自动探测**：启动时自动跳过本机未安装或未配置的 Agent，开箱即用。
-- **跨平台架构**：核心采集与调度 100% 跨平台（Windows 原生托盘浮窗，macOS / Linux 提供轻量 headless CLI 模式）。
+- **Native & Distraction-Free**:
+  - **Windows**: Native Win32 system tray app with no main window or taskbar footprint, Per-Monitor V2 High-DPI support, GPU-composited fade/lift animations, and silent subprocess execution (`CREATE_NO_WINDOW`).
+  - **macOS**: Native AppKit/Cocoa menu-bar `.app` (`NSStatusBar` + frosted-glass `NSPopover` card panel, Universal binary for Apple Silicon M1–M4 & Intel).
+  - **Linux**: Lightweight headless CLI mode with Waybar / SwiftBar / tmux-friendly `--once --json` output and `notify-send` alerts.
+- **Dynamic Crystal Water-Tank Tray Icon**: DPI-native animated glass water-tank icon reflecting remaining quota levels (`>=50%` aqua/green, `20%–49%` amber, `<20%` or zero balance red, error gray). Automatically binds to your most recently active agent or cycles when idle (`liquid` / `static` / `dot` styles).
+- **In-Place Detail Drill-Down & 24h Sparkline**: Click any quota card to inspect exact reset timestamps, included models, sanitized data source, a 24-hour local history sparkline (`history.jsonl`, 7-day ring buffer `<100KB`), and reset-aware burn-rate ETA.
+- **Multi-Account & Source Disambiguation**: Monitor multiple accounts or relay gateways for the same provider side by side via `balance_accounts` with automatic labels and source badges (`Sub` / `CLI` / `API` / `Relay`).
+- **Dual-Speed Async Refresh & Instant Startup**: Local sources refresh every 12s and remote APIs every 60s in the background; latest snapshots are cached to `cache.json` for instant display on launch.
+- **Auto-Discovery & Hot-Reload**: Automatically skips uninstalled or unconfigured agents on startup. Reload `config.json` live from the tray menu (or via `SIGHUP` on macOS/Linux) without restarting.
+- **Proactive Low-Quota Notifications**: Native OS notifications when quota drops below `crit_threshold_percent` or currency balance reaches `<= 0`, with per-reset-window cooldown and hysteresis.
 
 ---
 
-## 支持的数据源
+## Supported Providers
 
-| Agent / 平台 | 采集方式 | 展示形态 | 凭证要求 |
+| Agent / Platform | Collection Method | Display Format | Credentials Required |
 | :--- | :--- | :--- | :--- |
-| **Google Antigravity** | 静默调用 `agy usage --json` | 5h / 周剩余百分比 + 倒计时 | 无需配置（复用本机 `agy` 登录态） |
-| **VS Code Codex** | 只读扫描 `~/.codex/sessions/**/*.jsonl`（按真实事件时间戳取最新） | 5h / 周剩余百分比 + 倒计时 | 纯本地只读，零鉴权 |
-| **Claude Code** | 只读扫描 `~/.claude/projects/**/*.jsonl`（近 7 天无用量自动隐藏） | 近 5h / 7d 本地 Token 消耗 | 纯本地只读，零鉴权 |
-| **DeepSeek API** | 官方余额接口 `GET /user/balance` | CNY / USD 余额 | 可选填 `deepseek_api_key` 或 `DEEPSEEK_API_KEY` |
-| **OpenRouter** | 官方余额接口 `GET /api/v1/credits` | USD 剩余额度 | 可选填 `openrouter_api_key` 或 `OPENROUTER_API_KEY` |
-| **Moonshot (Kimi)** | 官方余额接口 `GET /v1/users/me/balance` | CNY 余额 | 可选填 `moonshot_api_key` 或 `MOONSHOT_API_KEY` |
-| **SiliconFlow** | 官方余额接口 `GET /v1/user/info` | CNY 余额 | 可选填 `siliconflow_api_key` 或 `SILICONFLOW_API_KEY` |
-| **One-API / New-API** | 兼容网关 `/v1/dashboard/billing/*` | 自定义币种余额 | 可选填 `oneapi_base_url` + `oneapi_api_key` |
-| **Custom Provider** | 执行用户配置的外部命令并解析 `model.Snapshot` JSON | 百分比 / 余额 / Token | 由用户脚本自行控制 |
+| **Google Antigravity** | Silent `agy usage --json` | 5h / weekly remaining `%` + reset countdown | None (reuses local `agy` CLI session) |
+| **VS Code Codex** | Read-only scan of `~/.codex/sessions/**/*.jsonl` (by true JSON event timestamp) | 5h / weekly remaining `%` + reset countdown | Local read-only, zero auth |
+| **Claude Code** | Read-only scan of `~/.claude/projects/**/*.jsonl` (auto-hidden if inactive for 7d) | 5h / 7d local token usage | Local read-only, zero auth |
+| **DeepSeek API** | Official `GET /user/balance` | CNY / USD balance | Optional `deepseek_api_key` or `DEEPSEEK_API_KEY` |
+| **OpenRouter** | Official `GET /api/v1/credits` | USD remaining credits | Optional `openrouter_api_key` or `OPENROUTER_API_KEY` |
+| **Moonshot (Kimi)** | Official `GET /v1/users/me/balance` | CNY balance | Optional `moonshot_api_key` or `MOONSHOT_API_KEY` |
+| **SiliconFlow** | Official `GET /v1/user/info` | CNY balance | Optional `siliconflow_api_key` or `SILICONFLOW_API_KEY` |
+| **One-API / New-API** | Compatible gateway `/v1/dashboard/billing/*` | Custom currency balance | Optional `oneapi_base_url` + `oneapi_api_key` |
+| **Custom Provider** | External command outputting `model.Snapshot` JSON | Percent / balance / tokens | Managed by your own script |
 
 ---
 
-## 下载与使用
+## Installation & Quick Start
 
-### 方式 1：直接下载预编译包（推荐）
-前往 [GitHub Releases](https://github.com/haoyinag/AgentQuota/releases) 下载对应平台安装包：
+### Option 1: Download Prebuilt Releases (Recommended)
+
+Download the latest release for your platform from [GitHub Releases](https://github.com/haoyinag/AgentQuota/releases) (all releases include `SHA256SUMS.txt` for verification):
 
 #### Windows
-- 下载 `agent-quota-windows-amd64.exe`，双击直接运行即可（无需安装任何运行时）。
+- Download `agent-quota-windows-amd64.exe` and double-click to run — no runtime or installer required.
+- Or install/upgrade in place using the [Scoop manifest](packaging/scoop/agent-quota.json).
 
-#### macOS（极简 3 步，兼容 M1~M4 与 Intel）
-1. 下载 **`AgentQuota-macos-universal.dmg`**（通用包，无需区分芯片架构）。
-2. 双击 `.dmg`，将 **`AgentQuota.app`** 拖入右侧 **`Applications`（应用程序）** 文件夹。
-3. 在「应用程序」中双击打开 **AgentQuota**，右上角菜单栏即出现动态水缸图标（点击图标查看全部 Agent 配额与操作菜单）。
+#### macOS (Universal: Apple Silicon M1–M4 & Intel)
+1. Download **`AgentQuota-macos-universal.dmg`** (or `.zip`).
+2. Open the `.dmg` and drag **`AgentQuota.app`** into **`Applications`**.
+3. Launch **AgentQuota** from Applications — the dynamic water-tank icon will appear in your menu bar (click to open the frosted-glass quota panel).
 
-> **首次打开若提示“无法验证开发者 / 已损坏”**（因开源免费项目未购买 Apple 商业公证证书）：  
-> 打开 macOS「终端」，复制运行这一行命令即可永久放行并自动启动：
+> **First-launch Gatekeeper notice ("cannot be verified" / "damaged")**:  
+> Because this is a free, open-source project without a paid Apple Developer notarization certificate, run this one-liner in Terminal to clear the quarantine attribute and launch:
 > ```bash
 > xattr -cr /Applications/AgentQuota.app && open /Applications/AgentQuota.app
 > ```
 
 #### Linux
-- 下载 `agent-quota-linux-amd64.tar.gz`，解压后直接运行：
+- Download `agent-quota-linux-amd64.tar.gz`, extract, and run:
   ```bash
   tar -xzf agent-quota-linux-amd64.tar.gz && ./agent-quota --doctor
   ```
 
-> **安装与升级建议（避免多路径旧版冲突）**：
-> - 推荐将程序固定存放在单一目录（如 `D:\Tools\agent-quota\agent-quota.exe`）或使用 [Scoop 清单](packaging/scoop/agent-quota.json) 原地覆盖升级；
-> - 若启动新版时提示已有旧实例在运行，可先右键托盘退出旧进程，或直接执行 `agent-quota.exe --replace` 自动接管旧进程；
-> - 若已开启开机自启，程序每次启动时会自动将自启路径对齐到当前可执行文件位置。
+> **Upgrade & Multi-Path Tips**:
+> - Keep the binary in a single fixed directory (e.g., `D:\Tools\agent-quota\agent-quota.exe`) to avoid stale-version conflicts.
+> - If an older instance is already running, quit it from the tray menu or run `agent-quota --replace` to take over seamlessly.
+> - When autostart is enabled, `agent-quota` automatically aligns the autostart entry to the current executable path on launch.
 
-### 常用 CLI 命令
+### Common CLI Commands
+
 ```powershell
-agent-quota --doctor        # 校验 config.json、列出活跃数据源并试跑 custom_providers
-agent-quota --once          # 拉取一次配额摘要并退出
-agent-quota --once --json   # 输出兼容 Waybar / SwiftBar / tmux 的标准 JSON
-agent-quota --replace       # 结束正在运行的旧实例并切换为当前路径的新版本
+agent-quota --doctor        # Validate config.json, list active providers, and test custom_providers
+agent-quota --once          # Fetch a one-shot quota summary and exit
+agent-quota --once --json   # Output standard JSON for Waybar / SwiftBar / tmux
+agent-quota --replace       # Stop an existing running instance and launch this binary instead
 ```
 
-### 方式 2：从源码构建
-需要 Go 1.24+：
+### Option 2: Build from Source
+
+Requires **Go 1.24+**:
+
 ```powershell
-# Windows 一键测试并构建
+# Windows (runs tests and builds dist/agent-quota.exe)
 .\build.ps1
 .\dist\agent-quota.exe
 ```
 
 ```bash
-# macOS / Linux
-go build -ldflags "-s -w" -o dist/agent-quota ./cmd/agent-quota
+# macOS (native Cocoa menu-bar binary, requires Xcode Command Line Tools)
+CGO_ENABLED=1 go build -ldflags "-s -w" -o dist/agent-quota ./cmd/agent-quota
 ./dist/agent-quota
+
+# Linux
+go build -ldflags "-s -w" -o dist/agent-quota ./cmd/agent-quota
+./dist/agent-quota --once
 ```
 
 ---
 
-## 配置文件
+## Configuration
 
-首次启动会自动生成配置文件（Windows 可通过托盘右键「打开配置目录」快速访问）：
-- Windows: `%APPDATA%\agent-quota\config.json`
-- macOS: `~/Library/Application Support/agent-quota/config.json`
-- Linux: `~/.config/agent-quota/config.json`
+A default `config.json` is automatically created on first launch (on Windows/macOS, open it quickly via the tray right-click menu → **Open Config Folder**):
+
+- **Windows**: `%APPDATA%\agent-quota\config.json`
+- **macOS**: `~/Library/Application Support/agent-quota/config.json`
+- **Linux**: `~/.config/agent-quota/config.json`
 
 ```json
 {
@@ -106,6 +131,8 @@ go build -ldflags "-s -w" -o dist/agent-quota ./cmd/agent-quota
   "enable_notifications": true,
   "popup_trigger": "hover",
   "popup_auto_hide_seconds": 0,
+  "tray_icon_style": "liquid",
+  "tray_icon_mode": "active",
   "enable_antigravity": true,
   "enable_codex": true,
   "enable_claude_code": true,
@@ -116,15 +143,43 @@ go build -ldflags "-s -w" -o dist/agent-quota ./cmd/agent-quota
 }
 ```
 
-- **`popup_trigger`**：`"hover"`（默认，悬停即看）或 `"click"`（左键点击托盘图标展示，避免鼠标路过误触）。
-- **`popup_auto_hide_seconds`**：设为正整数（如 `5`）时，在点击展示模式下光标移出弹窗且停留在总览页超过指定秒数自动隐藏（光标在窗内或查看详情/`?`/`!` 时自动暂停倒计时）；默认 `0` 表示手动点外部/按 `Esc` 关闭。
-- **修改配置后热生效**：无需退出重启，右键托盘图标点击 **「重载配置」** 即可。
+### Key Options
 
-### 一句话让你的 AI Agent 自动接入新平台
-不想手写脚本和 JSON？直接参考 [docs/agent-setup-prompt.md](docs/agent-setup-prompt.md) 复制一句话发给任意 Coding Agent，配合内置自检命令 `agent-quota --doctor` 即可自动探测、写入配置并校验通过。
+- **`popup_trigger`**: `"hover"` (default, show on hover) or `"click"` (click tray icon to show, preventing accidental hover popups).
+- **`popup_auto_hide_seconds`**: Set to a positive integer (e.g. `5`) in click mode to auto-hide after the cursor leaves the overview panel (countdown pauses while hovering inside or viewing detail/`?`/`!`). Default `0` means manual close (click outside or press `Esc`).
+- **`tray_icon_style`**: `"liquid"` (default animated water-tank), `"static"` (static water-tank), or `"dot"` (classic status dot).
+- **`tray_icon_mode`**: `"active"` (default, tracks most recently used agent), `"cycle"` (cycles through active agents), or `"worst"` (always shows lowest remaining quota).
+- **Hot-Reload**: Edit `config.json` and click **Reload Config** in the tray menu (or send `SIGHUP` on macOS/Linux) — no restart required.
 
-### 自定义 Provider 示例
-在 `custom_providers` 中配置任意外部命令，只要向 stdout 输出符合 `model.Snapshot` 结构的 JSON 即可接入：
+### Multi-Account Configuration (`balance_accounts`)
+
+Monitor multiple accounts or One-API/New-API relays side by side:
+
+```json
+"balance_accounts": [
+  {
+    "provider": "deepseek",
+    "label": "Work",
+    "api_key": "sk-xxx"
+  },
+  {
+    "provider": "oneapi",
+    "label": "Team Relay",
+    "endpoint": "https://relay.example.com",
+    "api_key": "sk-yyy",
+    "currency": "USD"
+  }
+]
+```
+
+### One-Liner AI Agent Integration
+
+Don't want to write scripts or JSON by hand? Click the copy-prompt button inside the `?` help panel (or tray menu) — or see [docs/agent-setup-prompt.md](docs/agent-setup-prompt.md) — and paste the prompt into any AI Coding Agent. Combined with `agent-quota --doctor`, your agent can auto-detect, configure, and verify new platforms automatically.
+
+### Custom Provider Example
+
+Register any external command in `custom_providers` that writes a valid `model.Snapshot` JSON payload to `stdout`:
+
 ```json
 {
   "id": "my-agent",
@@ -139,7 +194,19 @@ go build -ldflags "-s -w" -o dist/agent-quota ./cmd/agent-quota
 
 ---
 
-## 隐私与开源协议
+## Documentation & Resources
 
-- 详见 [SECURITY.md](SECURITY.md)（零遥测、本地优先）与 [CONTRIBUTING.md](CONTRIBUTING.md)。
-- 本项目基于 [MIT License](LICENSE) 开源。
+- [Changelog](CHANGELOG.md) — Full release history
+- [Roadmap](docs/ROADMAP.md) — Version milestones and UX architecture notes
+- [AI Agent Setup Prompt](docs/agent-setup-prompt.md) — One-liner prompt for integrating new platforms
+- [Contributing Guide](CONTRIBUTING.md) — How to add providers and submit PRs
+- [Code of Conduct](CODE_OF_CONDUCT.md) — Community standards
+- [Security & Privacy Policy](SECURITY.md) — Local-first guarantees and vulnerability reporting
+
+---
+
+## Privacy, Disclaimer & License
+
+- **Zero Telemetry & Local-First**: `agent-quota` never sends analytics, crash reports, or credentials to any third-party server. See [SECURITY.md](SECURITY.md).
+- **Disclaimer**: `agent-quota` is an independent open-source project and is not affiliated with Google, OpenAI, Anthropic, DeepSeek, OpenRouter, Moonshot, or SiliconFlow.
+- Released under the [MIT License](LICENSE).

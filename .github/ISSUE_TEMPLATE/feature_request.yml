@@ -1,0 +1,44 @@
+name: Feature Request
+description: Propose a new feature or UX improvement
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        `agent-quota` aims to stay **local-first, zero-telemetry, single-binary, and 0.5-second glanceable**.
+        Please describe the problem you want to solve and how it fits those principles.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem / Use Case
+      description: What workflow or pain point does this address?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution
+      description: How should it work from a user's perspective?
+    validations:
+      required: true
+
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Target Platform
+      options:
+        - All platforms
+        - Windows
+        - macOS
+        - Linux / CLI
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives Considered
+      description: Optional — any workarounds (e.g. `custom_providers`) or alternative designs?

@@ -1,0 +1,64 @@
+name: Bug Report
+description: Report a bug or unexpected behavior in agent-quota
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug! Please fill in the details below so we can reproduce and fix it quickly.
+        **Never paste real API keys, tokens, or private session logs.**
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Describe the bug
+      description: A clear and concise description of what happened and what you expected.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating System
+      options:
+        - Windows 11
+        - Windows 10
+        - macOS (Apple Silicon)
+        - macOS (Intel)
+        - Linux
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: agent-quota version
+      description: Run `agent-quota --doctor` or check the `?` panel.
+      placeholder: e.g. v0.6.3
+    validations:
+      required: true
+
+  - type: input
+    id: provider
+    attributes:
+      label: Affected Agent / Provider (if any)
+      placeholder: e.g. Antigravity, Codex, Claude Code, DeepSeek, Custom Provider
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. ...
+        2. ...
+        3. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: "`agent-quota --doctor` output or error details (sanitized)"
+      description: Paste any sanitized output or screenshots (redact API keys or sensitive paths).
+      render: shell

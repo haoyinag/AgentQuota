@@ -4,19 +4,20 @@
 
 ---
 
-## v0.3 – v0.5（已实现）
+## v0.3 – v0.6（已实现）
 
 - [x] **v0.3 多账号/多方式消歧**：支持 `balance_accounts` 多实例配置、同类型自动消歧别名与来源微标（`订阅`/`CLI`/`API`/`中转`）。
 - [x] **v0.3 点击单窗口原地详情页**：Hover 高亮 + Click 原地钻取（`← 返回`、精确重置时间、包含模型、脱敏来源、独立错误），单一互斥视图状态机与底部锚定防收缩。
 - [x] **v0.4 主动感知 & 高 DPI & 热重载**：低余量 Windows 原生通知（带同周期冷却与滞回防打扰）、PerMonitorV2 高 DPI 缩放适配、托盘右键「重载配置」热切换调度器。
-- [x] **v0.5 轻量本地采样 & GDI 走势图/ETA & 跨端 CLI 闭环**：本地环形 `history.jsonl`（7 天保留、`<100KB`）、抗重置跳跃 ETA、详细 24h GDI 折线图（网格/刻度/时间轴/净变化）、右键 `Hover/Click` 切换、`?`/`!` 点击空白返回、双入口一键复制接入提示词、`--doctor` / `--once` / `--json`（Waybar/SwiftBar/tmux 兼容）、macOS/Linux 原生通知 + `SIGHUP` 热重载 + LaunchAgent/XDG 自启、仓库级 `AGENTS.md` 契约与 `macos-latest` CI。
+- [x] **v0.5 轻量本地采样 & GDI 走势图/ETA & 跨端 CLI 闭环**：本地环形 `history.jsonl`（7 天保留、`<100KB`）、抗重置跳跃 ETA、详细 24h GDI 折线图（网格/刻度/时间轴/净变化）、右键 `Hover/Click` 切换、`?`/`!` 点击空白返回、双入口一键复制接入提示词、`--doctor` / `--once` / `--json`（Waybar/SwiftBar/tmux 兼容）、macOS/Linux 原生通知 + `SIGHUP` 热重载 + LaunchAgent/XDG 自启、仓库级 `AGENTS.md` 契约与多端 CI。
+- [x] **v0.6 动态水晶水缸图标 & 原生 macOS 菜单栏 `.app`**：DPI 原生动态水晶水缸托盘图标 + 活跃 Agent 自动绑定/空闲轮播（`tray_icon_style` / `tray_icon_mode`）、Windows 60fps `WS_EX_LAYERED` 渐入渐出动效、纯 AppKit/Cocoa 原生 macOS 菜单栏应用（`NSStatusBar` + 毛玻璃 `NSPopover` 卡片浮窗 + Universal `.dmg`/`.zip`）、Antigravity Desktop 检测与缺失 `agy` 引导。
 
 ---
 
 ## v1.0（后续可选收官项）
 
-- [x] Windows Scoop 清单模板（`packaging/scoop/agent-quota.json`），后续可同步提报 Winget / Homebrew。
-- [ ] macOS 菜单栏原生托盘（`NSStatusBar`，如需独立图形菜单栏）。
+- [x] Windows Scoop 清单模板（`packaging/scoop/agent-quota.json`），后续可同步提报 Winget / Homebrew Tap Cask。
+- [x] README 视觉演示素材（动态演示 GIF `docs/assets/demo.gif` 与 `1280×640` GitHub 社交封面 `docs/assets/social-preview.png`）。
 - [ ] 按社区实际反馈增量扩展新 Coding Agent 数据源，之后进入长期低频维护态。
 
 ---
