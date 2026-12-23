@@ -8,7 +8,7 @@
   <a href="https://github.com/haoyinag/AgentQuota/actions/workflows/ci.yml"><img src="https://github.com/haoyinag/AgentQuota/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://github.com/haoyinag/AgentQuota/releases"><img src="https://img.shields.io/github/v/release/haoyinag/AgentQuota" alt="Release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-green.svg" alt="License: MIT"></a>
-  <a href="https://go.dev/"><img src="https://img.shields.io/badge/Go-1.24+-00ADD8.svg" alt="Go 1.24+"></a>
+  <a href="https://go.dev/"><img src="https://img.shields.io/badge/Go-1.26+-00ADD8.svg" alt="Go 1.26+"></a>
 </p>
 
 轻量级多 AI Coding Agent 配额与余额监控工具（单文件原生 Go，无主窗口、零外部运行时/UI 依赖、零遥测、本地优先）。  
@@ -94,7 +94,7 @@ agent-quota --replace       # 结束正在运行的旧实例并切换为当前�
 
 ### 方式 2：从源码构建
 
-需要 **Go 1.24+**：
+需要 **Go 1.26+**：
 
 ```powershell
 # Windows 一键测试并构建

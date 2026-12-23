@@ -9,7 +9,7 @@ By participating in this project, you agree to abide by our [Code of Conduct](CO
 ## Development Setup
 
 ### Prerequisites
-- **Go 1.24+**
+- **Go 1.26+**
 - **Windows**: Standard Go toolchain (pure Win32 syscalls, no CGO required)
 - **macOS**: Xcode Command Line Tools (`CGO_ENABLED=1` for native AppKit/Cocoa menu-bar build)
 - **Linux**: Standard Go toolchain

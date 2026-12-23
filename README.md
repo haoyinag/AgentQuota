@@ -8,7 +8,7 @@
   <a href="https://github.com/haoyinag/AgentQuota/actions/workflows/ci.yml"><img src="https://github.com/haoyinag/AgentQuota/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://github.com/haoyinag/AgentQuota/releases"><img src="https://img.shields.io/github/v/release/haoyinag/AgentQuota" alt="Release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-green.svg" alt="License: MIT"></a>
-  <a href="https://go.dev/"><img src="https://img.shields.io/badge/Go-1.24+-00ADD8.svg" alt="Go 1.24+"></a>
+  <a href="https://go.dev/"><img src="https://img.shields.io/badge/Go-1.26+-00ADD8.svg" alt="Go 1.26+"></a>
 </p>
 
 A lightweight, native multi-AI Coding Agent quota and balance monitor written in pure Go — **single binary, zero external UI/runtime dependencies, zero telemetry, local-first**.  
@@ -94,7 +94,7 @@ agent-quota --replace       # Stop an existing running instance and launch this 
 
 ### Option 2: Build from Source
 
-Requires **Go 1.24+**:
+Requires **Go 1.26+**:
 
 ```powershell
 # Windows (runs tests and builds dist/agent-quota.exe)
