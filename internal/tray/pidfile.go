@@ -42,3 +42,13 @@ func readRunningInstanceInfo() (runningInstanceInfo, bool) {
 	}
 	return info, true
 }
+
+func clearRunningInstanceInfoIfOwned(pid int) {
+	info, ok := readRunningInstanceInfo()
+	if !ok {
+		return
+	}
+	if pid <= 0 || info.PID == pid {
+		_ = os.Remove(instanceInfoPath())
+	}
+}

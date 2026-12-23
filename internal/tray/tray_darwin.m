@@ -714,6 +714,11 @@ static void rebuildContextMenu(BOOL autostartChecked) {
 	cfgItem.tag = MAC_CMD_OPEN_CONFIG;
 	[gMenu addItem:cfgItem];
 
+	NSMenuItem *updateItem = [[NSMenuItem alloc] initWithTitle:@"检查更新" action:@selector(onMenuItem:) keyEquivalent:@""];
+	updateItem.target = gTarget;
+	updateItem.tag = MAC_CMD_CHECK_UPDATE;
+	[gMenu addItem:updateItem];
+
 	[gMenu addItem:[NSMenuItem separatorItem]];
 
 	NSMenuItem *quitItem = [[NSMenuItem alloc] initWithTitle:@"退出 Agent Quota" action:@selector(onMenuItem:) keyEquivalent:@"q"];
@@ -903,6 +908,42 @@ void macTrayCopyClipboard(const char *text) {
 				[pb setString:str forType:NSPasteboardTypeString];
 			}
 			free(copyText);
+		}
+	});
+}
+
+void macTrayShowUpdateAlert(const char *title, const char *body, const char *openURL) {
+	char *titleCopy = title ? strdup(title) : strdup("Agent Quota");
+	char *bodyCopy = body ? strdup(body) : strdup("");
+	char *urlCopy = openURL ? strdup(openURL) : NULL;
+
+	dispatch_async(dispatch_get_main_queue(), ^{
+		@autoreleasepool {
+			[NSApp activateIgnoringOtherApps:YES];
+			NSAlert *alert = [[NSAlert alloc] init];
+			alert.alertStyle = NSAlertStyleInformational;
+			alert.messageText = [NSString stringWithUTF8String:titleCopy ? titleCopy : "Agent Quota"] ?: @"Agent Quota";
+			alert.informativeText = [NSString stringWithUTF8String:bodyCopy ? bodyCopy : ""] ?: @"";
+			if (urlCopy && strlen(urlCopy) > 0) {
+				[alert addButtonWithTitle:@"打开下载页"];
+				[alert addButtonWithTitle:@"稍后"];
+				NSModalResponse resp = [alert runModal];
+				if (resp == NSAlertFirstButtonReturn) {
+					NSString *urlStr = [NSString stringWithUTF8String:urlCopy];
+					NSURL *u = urlStr ? [NSURL URLWithString:urlStr] : nil;
+					if (u) {
+						[[NSWorkspace sharedWorkspace] openURL:u];
+					}
+				}
+			} else {
+				[alert addButtonWithTitle:@"好"];
+				[alert runModal];
+			}
+			free(titleCopy);
+			free(bodyCopy);
+			if (urlCopy) {
+				free(urlCopy);
+			}
 		}
 	});
 }

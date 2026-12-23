@@ -5,6 +5,18 @@ All notable changes to `agent-quota` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.0] - 2026-12-23
+
+### Added
+- **Cross-platform CLI lifecycle commands**: Added `--quit` (graceful stop via `wmTrayQuit`/`NIM_DELETE` on Windows or `SIGTERM` on macOS/Linux), `--uninstall` (stops background instance and removes OS autostart registration), `--uninstall --purge` (also removes config/cache directory), `--silent`, and `--version`.
+- **Seamless Windows upgrade & zero ghost tray icon**: Upgraded the duplicate-instance prompt to an interactive `MB_YESNO` takeover dialog so double-clicking a new binary can gracefully close the previous version (preventing ghost tray icons) and launch immediately; `--replace` also prefers graceful shutdown before falling back to `Kill()`.
+- **Manual "Check for Updates" tray menu (Windows & macOS)**: Added an explicit user-triggered **检查更新** menu item (zero background polling) that queries GitHub Releases and opens the official release page on confirmation via native `MessageBoxW` / `NSAlert`.
+- **Hardened Scoop & Homebrew upgrade/uninstall hooks**: Added `pre_install`/`pre_uninstall` hooks to `packaging/scoop/agent-quota.json`, added `uninstall launchctl` + `signal: ["TERM", "agent-quota"]` to `packaging/homebrew/Casks/agent-quota.rb`, synced the Cask template automatically in `.github/workflows/release.yml`, and documented full upgrade/uninstall steps in `README.md` and `README_zh.md`.
+
+### Fixed
+- **Multi-user Linux/macOS lock conflict**: Moved the Unix single-instance `flock` file from shared `/tmp/agent-quota.lock` to per-user `config.Dir()/agent-quota.lock`.
+- **Windows CLI console UTF-16 output**: Used `WriteConsoleW` (UTF-16) and pipe detection (`GetFileType`) for `-H=windowsgui` CLI subcommands so Chinese output renders cleanly on GBK/CP936 PowerShell/CMD without breaking piped stdout.
+
 ## [0.6.4] - 2026-12-23
 
 ### Added

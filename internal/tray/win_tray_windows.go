@@ -67,6 +67,7 @@ const (
 	cmdAutostart    = 1003
 	cmdConfigDir    = 1004
 	cmdQuit         = 1005
+	cmdCheckUpdate  = 1010
 )
 
 type notifyIconData struct {
@@ -102,6 +103,7 @@ type WinTray struct {
 	onCopyPrompt    func()
 	onToggleAuto    func()
 	onOpenConfigDir func()
+	onCheckUpdate   func()
 	isAutostart     func() bool
 
 	mu             sync.Mutex
@@ -549,6 +551,7 @@ func (t *WinTray) showContextMenu(hwnd uintptr) {
 	appendMenuItem(hMenu, autoFlags, cmdAutostart, "开机自启")
 	appendMenuItem(hMenu, mfString, cmdCopyPrompt, "复制接入新 Agent 提示词")
 	appendMenuItem(hMenu, mfString, cmdConfigDir, "打开配置目录")
+	appendMenuItem(hMenu, mfString, cmdCheckUpdate, "检查更新")
 	procAppendMenuW.Call(hMenu, mfSeparator, 0, 0)
 	appendMenuItem(hMenu, mfString, cmdQuit, "退出")
 
@@ -599,6 +602,10 @@ func (t *WinTray) showContextMenu(hwnd uintptr) {
 	case cmdConfigDir:
 		if t.onOpenConfigDir != nil {
 			t.onOpenConfigDir()
+		}
+	case cmdCheckUpdate:
+		if t.onCheckUpdate != nil {
+			t.onCheckUpdate()
 		}
 	case cmdQuit:
 		t.Quit()

@@ -16,6 +16,16 @@
       "Agent Quota"
     ]
   ],
+  "pre_install": [
+    "$curExe = Join-Path (Split-Path $dir -Parent) 'current\\agent-quota.exe'",
+    "if (Test-Path $curExe) { & $curExe --quit --silent 2>$null }",
+    "if (Get-Process -Name 'agent-quota' -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 600; Stop-Process -Name 'agent-quota' -Force -ErrorAction SilentlyContinue }"
+  ],
+  "pre_uninstall": [
+    "$exe = Join-Path $dir 'agent-quota.exe'",
+    "if (Test-Path $exe) { if ($cmd -eq 'uninstall') { & $exe --uninstall --silent 2>$null } else { & $exe --quit --silent 2>$null } }",
+    "if (Get-Process -Name 'agent-quota' -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 600; Stop-Process -Name 'agent-quota' -Force -ErrorAction SilentlyContinue }"
+  ],
   "checkver": {
     "github": "https://github.com/haoyinag/AgentQuota"
   },

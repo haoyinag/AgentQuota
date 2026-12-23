@@ -118,6 +118,12 @@ jobs:
             echo "RELEASE_BOT_TOKEN secret not configured; skipping Homebrew Tap & WinGet sync."
           fi
 
+      - name: Checkout packaging templates
+        if: steps.check-token.outputs.has_token == 'true'
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: packaging/homebrew
+
       - name: Update Homebrew Tap (haoyinag/homebrew-tap)
         if: steps.check-token.outputs.has_token == 'true'
         continue-on-error: true
@@ -127,6 +133,7 @@ jobs:
           VER="${GITHUB_REF_NAME#v}"
           DMG_SHA="$(awk '/AgentQuota-macos-universal\.dmg$/ {print $1}' dist/SHA256SUMS.txt)"
           git clone --depth 1 "https://x-access-token:${RELEASE_BOT_TOKEN}@github.com/haoyinag/homebrew-tap.git" /tmp/homebrew-tap
+          cp packaging/homebrew/Casks/agent-quota.rb /tmp/homebrew-tap/Casks/agent-quota.rb
           cd /tmp/homebrew-tap
           sed -i -E \
             -e "s/version \"[^\"]+\"/version \"${VER}\"/" \

@@ -91,11 +91,51 @@
 ### 常用 CLI 命令
 
 ```powershell
-agent-quota --doctor        # 校验 config.json、列出活跃数据源并试跑 custom_providers
-agent-quota --once          # 拉取一次配额摘要并退出
-agent-quota --once --json   # 输出兼容 Waybar / SwiftBar / tmux 的标准 JSON
-agent-quota --replace       # 结束正在运行的旧实例并切换为当前路径的新版本
+agent-quota --doctor               # 校验 config.json、列出活跃数据源并试跑 custom_providers
+agent-quota --once                 # 拉取一次配额摘要并退出
+agent-quota --once --json          # 输出兼容 Waybar / SwiftBar / tmux 的标准 JSON
+agent-quota --replace              # 优雅结束正在运行的旧实例并切换为当前路径的新版本
+agent-quota --quit                 # 向后台实例发送优雅退出信号（干净移除托盘图标）
+agent-quota --uninstall            # 优雅退出后台进程并移除开机自启项（保留配置与历史）
+agent-quota --uninstall --purge    # 彻底清理：退出进程 + 移除自启项 + 删除配置与缓存目录
+agent-quota --version              # 查看当前版本号
 ```
+
+### 升级与卸载
+
+> **手动检查更新（零后台遥测）**：右键系统托盘 / 菜单栏图标点击 **「检查更新」**，仅在手动点击时查询 GitHub Releases 最新版本，若有新版支持一键打开下载页。
+
+#### Windows
+- **标准升级**：直接双击新版 `agent-quota.exe`，若检测到旧版正在后台运行，点击确认弹窗中的 **「是」** 即可自动优雅关闭旧版（不留幽灵托盘图标）并启动新版；若通过 Scoop 安装，直接执行 `scoop update agent-quota`。
+- **彻底卸载**：
+  ```powershell
+  # 仅停止进程并清理开机自启（保留 config.json 与历史数据）：
+  .\agent-quota.exe --uninstall
+
+  # 彻底清理（连同 %APPDATA%\agent-quota 配置与缓存一并删除）：
+  .\agent-quota.exe --uninstall --purge
+  ```
+  完成后直接删除 `agent-quota.exe` 即可（Scoop 用户直接执行 `scoop uninstall agent-quota`）。
+
+#### macOS
+- **标准升级**：
+  - Homebrew：`brew upgrade --cask agent-quota`
+  - 手动 DMG：先从菜单栏退出（或执行 `/Applications/AgentQuota.app/Contents/MacOS/agent-quota --quit`），再将新版 `AgentQuota.app` 拖入「应用程序」覆盖即可。
+- **彻底卸载**：
+  - Homebrew：`brew uninstall --cask --zap agent-quota`
+  - 手动安装：
+    ```bash
+    /Applications/AgentQuota.app/Contents/MacOS/agent-quota --uninstall --purge
+    rm -rf /Applications/AgentQuota.app
+    ```
+
+#### Linux
+- **标准升级**：执行 `./agent-quota --quit` 停止旧进程后覆盖二进制，或直接 `./agent-quota --replace` 无缝接管。
+- **彻底卸载**：
+  ```bash
+  ./agent-quota --uninstall --purge
+  rm -f /path/to/agent-quota
+  ```
 
 ### 方式 2：从源码构建
 

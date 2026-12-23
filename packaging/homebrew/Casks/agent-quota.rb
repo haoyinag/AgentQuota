@@ -17,6 +17,9 @@ cask "agent-quota" do
 
   app "AgentQuota.app"
 
+  uninstall launchctl: "com.agent-quota",
+            signal:    ["TERM", "agent-quota"]
+
   zap trash: [
     "~/Library/Application Support/agent-quota",
     "~/Library/LaunchAgents/com.agent-quota.plist",

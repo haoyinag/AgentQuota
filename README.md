@@ -91,11 +91,51 @@ Download the latest release for your platform from [GitHub Releases](https://git
 ### Common CLI Commands
 
 ```powershell
-agent-quota --doctor        # Validate config.json, list active providers, and test custom_providers
-agent-quota --once          # Fetch a one-shot quota summary and exit
-agent-quota --once --json   # Output standard JSON for Waybar / SwiftBar / tmux
-agent-quota --replace       # Stop an existing running instance and launch this binary instead
+agent-quota --doctor               # Validate config.json, list active providers, and test custom_providers
+agent-quota --once                 # Fetch a one-shot quota summary and exit
+agent-quota --once --json          # Output standard JSON for Waybar / SwiftBar / tmux
+agent-quota --replace              # Gracefully stop an existing running instance and launch this binary instead
+agent-quota --quit                 # Gracefully stop the background running instance (removes tray icon cleanly)
+agent-quota --uninstall            # Stop background instance and remove OS autostart entry (keeps config)
+agent-quota --uninstall --purge    # Stop instance, remove autostart entry, and delete config/cache directory
+agent-quota --version              # Print current version
 ```
+
+### Upgrading & Uninstalling
+
+> **Manual Update Check (Zero Background Telemetry)**: Right-click the tray/menu-bar icon and choose **Check for Updates (检查更新)** to query GitHub Releases on demand and open the download page if a newer version is available.
+
+#### Windows
+- **Upgrade**: Double-click the new `agent-quota.exe` — if an older instance is running, click **Yes** on the prompt to gracefully close the old instance (no ghost tray icon) and launch the new version. If installed via Scoop, run `scoop update agent-quota`.
+- **Clean Uninstall**:
+  ```powershell
+  # Keep config.json & history, remove autostart and stop background process:
+  .\agent-quota.exe --uninstall
+
+  # Full purge (also deletes %APPDATA%\agent-quota):
+  .\agent-quota.exe --uninstall --purge
+  ```
+  Then delete `agent-quota.exe` (or run `scoop uninstall agent-quota`).
+
+#### macOS
+- **Upgrade**:
+  - Homebrew: `brew upgrade --cask agent-quota`
+  - Manual DMG: Quit from the menu bar (or run `/Applications/AgentQuota.app/Contents/MacOS/agent-quota --quit`), then drag the new `AgentQuota.app` into `/Applications` to replace it.
+- **Clean Uninstall**:
+  - Homebrew: `brew uninstall --cask --zap agent-quota`
+  - Manual:
+    ```bash
+    /Applications/AgentQuota.app/Contents/MacOS/agent-quota --uninstall --purge
+    rm -rf /Applications/AgentQuota.app
+    ```
+
+#### Linux
+- **Upgrade**: Stop the running instance (`./agent-quota --quit`) or overwrite the binary and launch with `./agent-quota --replace`.
+- **Clean Uninstall**:
+  ```bash
+  ./agent-quota --uninstall --purge
+  rm -f /path/to/agent-quota
+  ```
 
 ### Option 2: Build from Source
 

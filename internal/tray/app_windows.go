@@ -17,23 +17,25 @@ import (
 	"github.com/haoyinag/agent-quota/internal/model"
 	"github.com/haoyinag/agent-quota/internal/provider"
 	"github.com/haoyinag/agent-quota/internal/scheduler"
+	"github.com/haoyinag/agent-quota/internal/update"
 )
 
 // App wires the native Win32 tray icon, hover detail popup, history store, alerts, and scheduler together.
 type App struct {
-	mu          sync.RWMutex
-	reloading   atomic.Bool
-	cfg         config.Config
-	sched       *scheduler.Scheduler
-	history     *history.Store
-	alerts      *AlertTracker
-	activity    *ActivityTracker
-	latestSnaps []model.Snapshot
-	animStop    chan struct{}
-	animWake    chan struct{}
-	popup       *DetailPopup
-	winTray     *WinTray
-	ctx         context.Context
+	mu             sync.RWMutex
+	reloading      atomic.Bool
+	checkingUpdate atomic.Bool
+	cfg            config.Config
+	sched          *scheduler.Scheduler
+	history        *history.Store
+	alerts         *AlertTracker
+	activity       *ActivityTracker
+	latestSnaps    []model.Snapshot
+	animStop       chan struct{}
+	animWake       chan struct{}
+	popup          *DetailPopup
+	winTray        *WinTray
+	ctx            context.Context
 }
 
 func NewApp(ctx context.Context, cfg config.Config, sched *scheduler.Scheduler, hist *history.Store) *App {
@@ -105,6 +107,9 @@ func NewApp(ctx context.Context, cfg config.Config, sched *scheduler.Scheduler, 
 		},
 		onOpenConfigDir: func() {
 			openExplorer(config.Dir())
+		},
+		onCheckUpdate: func() {
+			go a.checkForUpdates()
 		},
 		isAutostart: func() bool {
 			return autostart.IsEnabled(config.AppName)
@@ -365,4 +370,42 @@ func (a *App) onExit() {
 func openExplorer(dir string) {
 	_ = os.MkdirAll(dir, 0o755)
 	_ = exec.Command("explorer.exe", dir).Start()
+}
+
+func (a *App) checkForUpdates() {
+	if !a.checkingUpdate.CompareAndSwap(false, true) {
+		return
+	}
+	defer a.checkingUpdate.Store(false)
+
+	ctx, cancel := context.WithTimeout(a.ctx, 12*time.Second)
+	defer cancel()
+
+	res, err := update.CheckLatest(ctx, config.Version)
+	if err != nil {
+		msg := fmt.Sprintf("检查更新失败，请稍后重试：\n%v", err)
+		showWindowsMessageBox("Agent Quota 检查更新", msg, mbOK|mbIconWarning|mbTopmost)
+		return
+	}
+
+	if res.HasUpdate {
+		msg := fmt.Sprintf(
+			"发现新版本 %s（当前版本 %s）。\n\n是否立即打开 GitHub Releases 下载页面？",
+			res.LatestVersion, res.CurrentVersion,
+		)
+		if showWindowsMessageBox("Agent Quota 发现新版本", msg, mbYesNo|mbIconInformation|mbTopmost) == idYes {
+			openURLWindows(res.ReleaseURL)
+		}
+		return
+	}
+
+	msg := fmt.Sprintf("当前已是最新版本（%s）。", res.CurrentVersion)
+	showWindowsMessageBox("Agent Quota 检查更新", msg, mbOK|mbIconInformation|mbTopmost)
+}
+
+func openURLWindows(rawURL string) {
+	if !update.IsSafeReleaseURL(rawURL) {
+		return
+	}
+	_ = exec.Command("rundll32", "url.dll,FileProtocolHandler", rawURL).Start()
 }

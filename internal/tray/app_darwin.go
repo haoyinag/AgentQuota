@@ -34,6 +34,7 @@ import (
 	"github.com/haoyinag/agent-quota/internal/model"
 	"github.com/haoyinag/agent-quota/internal/provider"
 	"github.com/haoyinag/agent-quota/internal/scheduler"
+	"github.com/haoyinag/agent-quota/internal/update"
 )
 
 var (
@@ -43,21 +44,22 @@ var (
 
 // App implements the native macOS menu-bar (NSStatusBar + NSPopover) application with a dynamic Retina water-tank icon.
 type App struct {
-	mu           sync.RWMutex
-	reloading    atomic.Bool
-	cfg          config.Config
-	sched        *scheduler.Scheduler
-	history      *history.Store
-	alerts       *AlertTracker
-	activity     *ActivityTracker
-	latestSnaps  []model.Snapshot
-	updatedAt    time.Time
-	view         popupViewState
-	copyFeedback string
-	copyTimer    *time.Timer
-	animStop     chan struct{}
-	animWake     chan struct{}
-	ctx          context.Context
+	mu             sync.RWMutex
+	reloading      atomic.Bool
+	checkingUpdate atomic.Bool
+	cfg            config.Config
+	sched          *scheduler.Scheduler
+	history        *history.Store
+	alerts         *AlertTracker
+	activity       *ActivityTracker
+	latestSnaps    []model.Snapshot
+	updatedAt      time.Time
+	view           popupViewState
+	copyFeedback   string
+	copyTimer      *time.Timer
+	animStop       chan struct{}
+	animWake       chan struct{}
+	ctx            context.Context
 }
 
 func NewApp(ctx context.Context, cfg config.Config, sched *scheduler.Scheduler, hist *history.Store) *App {
@@ -149,6 +151,8 @@ func goMacTrayOnAction(cmd C.int) {
 	case C.MAC_CMD_OPEN_CONFIG:
 		_ = os.MkdirAll(config.Dir(), 0o755)
 		_ = exec.Command("open", config.Dir()).Start()
+	case C.MAC_CMD_CHECK_UPDATE:
+		go a.checkForUpdates()
 	case C.MAC_CMD_VIEW_BACK:
 		a.mu.Lock()
 		a.view.BackToList()
@@ -450,6 +454,42 @@ func setMacIconImage(img *image.NRGBA) {
 	}
 	b := img.Bounds()
 	C.macTraySetIconRGBA((*C.uchar)(unsafe.Pointer(&img.Pix[0])), C.int(b.Dx()), C.int(b.Dy()))
+}
+
+func (a *App) checkForUpdates() {
+	if !a.checkingUpdate.CompareAndSwap(false, true) {
+		return
+	}
+	defer a.checkingUpdate.Store(false)
+
+	ctx, cancel := context.WithTimeout(a.ctx, 12*time.Second)
+	defer cancel()
+
+	res, err := update.CheckLatest(ctx, config.Version)
+	if err != nil {
+		showMacUpdateAlert("Agent Quota 检查更新", fmt.Sprintf("检查更新失败，请稍后重试：\n%v", err), "")
+		return
+	}
+	if res.HasUpdate {
+		body := fmt.Sprintf("发现新版本 %s（当前版本 %s）。\n\n是否立即打开 GitHub Releases 下载页面？", res.LatestVersion, res.CurrentVersion)
+		showMacUpdateAlert("Agent Quota 发现新版本", body, res.ReleaseURL)
+		return
+	}
+	showMacUpdateAlert("Agent Quota 检查更新", fmt.Sprintf("当前已是最新版本（%s）。", res.CurrentVersion), "")
+}
+
+func showMacUpdateAlert(title, body, openURL string) {
+	cTitle := C.CString(title)
+	cBody := C.CString(body)
+	defer C.free(unsafe.Pointer(cTitle))
+	defer C.free(unsafe.Pointer(cBody))
+	if openURL != "" && update.IsSafeReleaseURL(openURL) {
+		cURL := C.CString(openURL)
+		defer C.free(unsafe.Pointer(cURL))
+		C.macTrayShowUpdateAlert(cTitle, cBody, cURL)
+		return
+	}
+	C.macTrayShowUpdateAlert(cTitle, cBody, nil)
 }
 
 func copyMacClipboard(text string) {
