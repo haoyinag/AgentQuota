@@ -61,10 +61,15 @@
 - 下载 `agent-quota-windows-amd64.exe`，双击直接运行即可（无需安装任何运行时）。
 - 也可使用 [Scoop 清单](packaging/scoop/agent-quota.json) 进行原地安装与覆盖升级。
 
-#### macOS（极简 3 步，兼容 M1~M4 与 Intel）
-1. 下载 **`AgentQuota-macos-universal.dmg`**（通用包，无需区分芯片架构，亦提供 `.zip`）。
-2. 双击 `.dmg`，将 **`AgentQuota.app`** 拖入右侧 **`Applications`（应用程序）** 文件夹。
-3. 在「应用程序」中双击打开 **AgentQuota**，右上角菜单栏即出现动态水缸图标（点击图标展开毛玻璃配额浮窗与操作菜单）。
+#### macOS（兼容 M1~M4 与 Intel）
+- **通过 Homebrew 一键安装（推荐）**：
+  ```bash
+  brew install --cask haoyinag/tap/agent-quota
+  ```
+- **或手动 DMG 安装**：
+  1. 下载 **`AgentQuota-macos-universal.dmg`**（通用包，无需区分芯片架构，亦提供 `.zip`）。
+  2. 双击 `.dmg`，将 **`AgentQuota.app`** 拖入右侧 **`Applications`（应用程序）** 文件夹。
+  3. 在「应用程序」中双击打开 **AgentQuota**，右上角菜单栏即出现动态水缸图标（点击图标展开毛玻璃配额浮窗与操作菜单）。
 
 > **首次打开若提示“无法验证开发者 / 已损坏”**（因开源免费项目未购买 Apple 商业公证证书）：  
 > 打开 macOS「终端」，复制运行这一行命令即可永久放行并自动启动：

@@ -62,9 +62,14 @@ Download the latest release for your platform from [GitHub Releases](https://git
 - Or install/upgrade in place using the [Scoop manifest](packaging/scoop/agent-quota.json).
 
 #### macOS (Universal: Apple Silicon M1–M4 & Intel)
-1. Download **`AgentQuota-macos-universal.dmg`** (or `.zip`).
-2. Open the `.dmg` and drag **`AgentQuota.app`** into **`Applications`**.
-3. Launch **AgentQuota** from Applications — the dynamic water-tank icon will appear in your menu bar (click to open the frosted-glass quota panel).
+- **Via Homebrew (Recommended)**:
+  ```bash
+  brew install --cask haoyinag/tap/agent-quota
+  ```
+- **Or Manual DMG Install**:
+  1. Download **`AgentQuota-macos-universal.dmg`** (or `.zip`).
+  2. Open the `.dmg` and drag **`AgentQuota.app`** into **`Applications`**.
+  3. Launch **AgentQuota** from Applications — the dynamic water-tank icon will appear in your menu bar (click to open the frosted-glass quota panel).
 
 > **First-launch Gatekeeper notice ("cannot be verified" / "damaged")**:  
 > Because this is a free, open-source project without a paid Apple Developer notarization certificate, run this one-liner in Terminal to clear the quarantine attribute and launch:
