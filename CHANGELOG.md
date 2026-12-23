@@ -5,6 +5,12 @@ All notable changes to `agent-quota` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.1] - 2026-12-23
+
+### Added
+- **Cross-device live VS Code Codex quota sync**: `CodexProvider` now queries live cloud rate limits (`account/rateLimits/read`) via the local `codex app-server` binary (auto-discovered from VS Code / VS Code Insiders / Cursor / Windsurf `openai.chatgpt-*` extensions or `PATH`, consuming zero tokens and delegating auth/Keychain to the official binary). Devices that haven't sent a Codex message yet (e.g. Mac after using Codex on Windows) now immediately sync real-time remaining quotas on startup and manual refresh, instead of showing a stale 100%.
+- **Honest stale-log fallback**: When offline or when `codex` binary is unavailable, falls back to local `~/.codex/sessions/**/*.jsonl` scanning and explicitly annotates expired logs as `本地旧日志(待同步)`.
+
 ## [0.7.0] - 2026-12-23
 
 ### Added

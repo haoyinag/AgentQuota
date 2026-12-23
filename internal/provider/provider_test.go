@@ -101,6 +101,7 @@ func TestCodexFetchAndResetHandling(t *testing.T) {
 	}
 
 	p := NewCodex(dir, 10)
+	p.DisableLiveFetch = true
 	p.NowFunc = func() time.Time { return now }
 
 	snap, err := p.Fetch(context.Background())

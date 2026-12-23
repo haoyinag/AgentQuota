@@ -40,7 +40,7 @@
 | Agent / 平台 | 采集方式 | 展示形态 | 凭证要求 |
 | :--- | :--- | :--- | :--- |
 | **Google Antigravity** | 静默调用 `agy usage --json` | 5h / 周剩余百分比 + 倒计时 | 无需配置（复用本机 `agy` 登录态） |
-| **VS Code Codex** | 只读扫描 `~/.codex/sessions/**/*.jsonl`（按真实事件时间戳取最新） | 5h / 周剩余百分比 + 倒计时 | 纯本地只读，零鉴权 |
+| **VS Code Codex** | 优先静默调用本机 `codex app-server` 实时拉取云端额度（跨设备同步）+ 本地 `~/.codex/sessions/**/*.jsonl` 兜底 | 5h / 周剩余百分比 + 倒计时 | 无需配置（复用本机 Codex / VS Code 登录态） |
 | **Claude Code** | 只读扫描 `~/.claude/projects/**/*.jsonl`（近 7 天无用量自动隐藏） | 近 5h / 7d 本地 Token 消耗 | 纯本地只读，零鉴权 |
 | **DeepSeek API** | 官方余额接口 `GET /user/balance` | CNY / USD 余额 | 可选填 `deepseek_api_key` 或 `DEEPSEEK_API_KEY` |
 | **OpenRouter** | 官方余额接口 `GET /api/v1/credits` | USD 剩余额度 | 可选填 `openrouter_api_key` 或 `OPENROUTER_API_KEY` |

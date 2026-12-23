@@ -115,8 +115,9 @@ func (s *Scheduler) Stop() {
 
 // RefreshAll triggers an immediate asynchronous refresh of all providers.
 func (s *Scheduler) RefreshAll(ctx context.Context) {
+	forceCtx := provider.WithForceRefresh(ctx)
 	for _, p := range s.providers {
-		s.triggerFetch(ctx, p)
+		s.triggerFetch(forceCtx, p)
 	}
 }
 

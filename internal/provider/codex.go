@@ -11,16 +11,30 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/haoyinag/agent-quota/internal/model"
 )
 
-// CodexProvider reads local VS Code Codex session JSONL files.
+const codexLiveCacheTTL = 55 * time.Second
+
+// CodexProvider reads live VS Code Codex rate limits via the local `codex app-server` binary
+// (syncing across devices without needing a local chat first) and falls back to scanning
+// local `~/.codex/sessions/**/*.jsonl` files.
 type CodexProvider struct {
-	SessionsDir  string
-	MaxScanFiles int
-	NowFunc      func() time.Time
+	SessionsDir      string
+	MaxScanFiles     int
+	NowFunc          func() time.Time
+	DisableLiveFetch bool
+	LiveFetcher      func(ctx context.Context, now time.Time) (model.Snapshot, error)
+
+	liveMu     sync.Mutex
+	liveSnap   model.Snapshot
+	liveAt     time.Time
+	hasLive    bool
+	liveBinary string
+	binChecked bool
 }
 
 func NewCodex(sessionsDir string, maxScanFiles int) *CodexProvider {
@@ -39,11 +53,25 @@ func (p *CodexProvider) Name() string     { return "VS Code Codex" }
 func (p *CodexProvider) Kind() SourceKind { return SourceLocal }
 
 func (p *CodexProvider) Available() bool {
-	if p.SessionsDir == "" {
-		return false
+	if p.SessionsDir != "" {
+		if info, err := os.Stat(p.SessionsDir); err == nil && info.IsDir() {
+			return true
+		}
 	}
-	info, err := os.Stat(p.SessionsDir)
-	return err == nil && info.IsDir()
+	if !p.DisableLiveFetch {
+		return p.resolveBinary() != ""
+	}
+	return false
+}
+
+func (p *CodexProvider) resolveBinary() string {
+	p.liveMu.Lock()
+	defer p.liveMu.Unlock()
+	if !p.binChecked {
+		p.liveBinary = findCodexBinary()
+		p.binChecked = true
+	}
+	return p.liveBinary
 }
 
 type fileEntry struct {
@@ -58,13 +86,103 @@ func (p *CodexProvider) Fetch(ctx context.Context) (model.Snapshot, error) {
 	}
 	now := nowFn()
 
+	// 1. Scan local JSONL first (fast, <2ms) so we know local activity timestamp and have an immediate fallback.
+	localSnap, localTS, hasLocal, localErr := p.fetchFromLocalJSONL(ctx, now)
+	if ctx.Err() != nil {
+		return model.Snapshot{ProviderID: p.ID(), ProviderName: p.Name(), FetchedAt: now, Err: ctx.Err().Error()}, ctx.Err()
+	}
+
+	// 2. Try live cloud quota via local `codex app-server` (cached for 55s, bypassed on manual refresh).
+	if !p.DisableLiveFetch {
+		liveSnap, liveAt, liveOK := p.fetchLiveCached(ctx, now)
+		if liveOK {
+			// If a local chat occurred more recently than our last live fetch, prefer the fresher local event.
+			if hasLocal && localTS.After(liveAt) {
+				return localSnap, nil
+			}
+			liveSnap.FetchedAt = now
+			if hasLocal && !localTS.IsZero() {
+				liveSnap.LastActivityAt = localTS
+			}
+			return liveSnap, nil
+		}
+	}
+
+	// 3. Fallback to local JSONL snapshot. If all windows in the local log have already expired,
+	// annotate Description honestly so cross-device users aren't misled by a stale 100%.
+	if hasLocal {
+		if allBucketsExpired(localSnap, now) && len(localSnap.Groups) > 0 {
+			if localSnap.Groups[0].Description != "" {
+				localSnap.Groups[0].Description += " · 本地旧日志(待同步)"
+			} else {
+				localSnap.Groups[0].Description = "本地旧日志(待同步)"
+			}
+		}
+		return localSnap, nil
+	}
+
+	if localErr == nil {
+		localErr = fmt.Errorf("no codex quota available from live app-server or %s", p.SessionsDir)
+	}
+	return model.Snapshot{ProviderID: p.ID(), ProviderName: p.Name(), FetchedAt: now, Err: localErr.Error()}, localErr
+}
+
+func (p *CodexProvider) fetchLiveCached(ctx context.Context, now time.Time) (model.Snapshot, time.Time, bool) {
+	force := IsForceRefresh(ctx)
+
+	p.liveMu.Lock()
+	if !force && p.hasLive && now.Sub(p.liveAt) < codexLiveCacheTTL {
+		snap := p.liveSnap
+		at := p.liveAt
+		p.liveMu.Unlock()
+		return snap, at, true
+	}
+	p.liveMu.Unlock()
+
+	var (
+		snap model.Snapshot
+		err  error
+	)
+	if p.LiveFetcher != nil {
+		snap, err = p.LiveFetcher(ctx, now)
+	} else {
+		bin := p.resolveBinary()
+		if bin == "" {
+			return model.Snapshot{}, time.Time{}, false
+		}
+		snap, err = fetchCodexLiveViaAppServer(ctx, bin, now)
+	}
+	if err != nil {
+		p.liveMu.Lock()
+		// On transient error, reuse a recent live snapshot (up to 5m) rather than flapping back to stale 100%.
+		if p.hasLive && now.Sub(p.liveAt) < 5*time.Minute {
+			cached := p.liveSnap
+			at := p.liveAt
+			p.liveMu.Unlock()
+			return cached, at, true
+		}
+		p.liveMu.Unlock()
+		return model.Snapshot{}, time.Time{}, false
+	}
+
+	p.liveMu.Lock()
+	p.liveSnap = snap
+	p.liveAt = now
+	p.hasLive = true
+	p.liveMu.Unlock()
+	return snap, now, true
+}
+
+func (p *CodexProvider) fetchFromLocalJSONL(ctx context.Context, now time.Time) (model.Snapshot, time.Time, bool, error) {
+	if p.SessionsDir == "" {
+		return model.Snapshot{}, time.Time{}, false, fmt.Errorf("codex sessions dir not configured")
+	}
 	files, err := collectRecentJSONL(p.SessionsDir, p.MaxScanFiles)
 	if err != nil {
-		return model.Snapshot{ProviderID: p.ID(), ProviderName: p.Name(), FetchedAt: now, Err: err.Error()}, err
+		return model.Snapshot{}, time.Time{}, false, err
 	}
 	if len(files) == 0 {
-		err := fmt.Errorf("no codex session files found in %s", p.SessionsDir)
-		return model.Snapshot{ProviderID: p.ID(), ProviderName: p.Name(), FetchedAt: now, Err: err.Error()}, err
+		return model.Snapshot{}, time.Time{}, false, fmt.Errorf("no codex session files found in %s", p.SessionsDir)
 	}
 
 	var bestSnap model.Snapshot
@@ -73,7 +191,7 @@ func (p *CodexProvider) Fetch(ctx context.Context) (model.Snapshot, error) {
 
 	for _, f := range files {
 		if ctx.Err() != nil {
-			return model.Snapshot{ProviderID: p.ID(), ProviderName: p.Name(), FetchedAt: now, Err: ctx.Err().Error()}, ctx.Err()
+			return model.Snapshot{}, time.Time{}, false, ctx.Err()
 		}
 		snap, evTS, found, err := parseLatestRateLimitsFromFile(f.path, now)
 		if err != nil || !found {
@@ -92,11 +210,29 @@ func (p *CodexProvider) Fetch(ctx context.Context) (model.Snapshot, error) {
 		bestSnap.SourceTag = "订阅"
 		bestSnap.SourceHint = p.SessionsDir
 		bestSnap.LastActivityAt = bestTS
-		return bestSnap, nil
+		return bestSnap, bestTS, true, nil
 	}
 
-	err = fmt.Errorf("no rate_limits event found in recent %d codex sessions", len(files))
-	return model.Snapshot{ProviderID: p.ID(), ProviderName: p.Name(), FetchedAt: now, Err: err.Error()}, err
+	return model.Snapshot{}, time.Time{}, false, fmt.Errorf("no rate_limits event found in recent %d codex sessions", len(files))
+}
+
+func allBucketsExpired(snap model.Snapshot, now time.Time) bool {
+	if len(snap.Groups) == 0 {
+		return false
+	}
+	hasAnyReset := false
+	for _, g := range snap.Groups {
+		for _, b := range g.Buckets {
+			if b.ResetAt == nil {
+				return false
+			}
+			hasAnyReset = true
+			if b.ResetAt.After(now) {
+				return false
+			}
+		}
+	}
+	return hasAnyReset
 }
 
 func collectRecentJSONL(root string, limit int) ([]fileEntry, error) {

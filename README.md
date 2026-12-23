@@ -40,7 +40,7 @@ Designed for **0.5-second glance decisions** when working across multiple AI cod
 | Agent / Platform | Collection Method | Display Format | Credentials Required |
 | :--- | :--- | :--- | :--- |
 | **Google Antigravity** | Silent `agy usage --json` | 5h / weekly remaining `%` + reset countdown | None (reuses local `agy` CLI session) |
-| **VS Code Codex** | Read-only scan of `~/.codex/sessions/**/*.jsonl` (by true JSON event timestamp) | 5h / weekly remaining `%` + reset countdown | Local read-only, zero auth |
+| **VS Code Codex** | Live `codex app-server` quota query (cross-device real-time) + local `~/.codex/sessions/**/*.jsonl` fallback | 5h / weekly remaining `%` + reset countdown | None (reuses local Codex / VS Code session) |
 | **Claude Code** | Read-only scan of `~/.claude/projects/**/*.jsonl` (auto-hidden if inactive for 7d) | 5h / 7d local token usage | Local read-only, zero auth |
 | **DeepSeek API** | Official `GET /user/balance` | CNY / USD balance | Optional `deepseek_api_key` or `DEEPSEEK_API_KEY` |
 | **OpenRouter** | Official `GET /api/v1/credits` | USD remaining credits | Optional `openrouter_api_key` or `OPENROUTER_API_KEY` |

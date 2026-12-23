@@ -6,6 +6,22 @@ import (
 	"github.com/haoyinag/agent-quota/internal/model"
 )
 
+type forceRefreshCtxKey struct{}
+
+// WithForceRefresh returns a context signaling providers with internal caches to bypass TTL and fetch live data.
+func WithForceRefresh(ctx context.Context) context.Context {
+	return context.WithValue(ctx, forceRefreshCtxKey{}, true)
+}
+
+// IsForceRefresh reports whether the context requests bypassing internal provider caches.
+func IsForceRefresh(ctx context.Context) bool {
+	if ctx == nil {
+		return false
+	}
+	v, _ := ctx.Value(forceRefreshCtxKey{}).(bool)
+	return v
+}
+
 // SourceKind distinguishes fast local providers from slower remote providers.
 type SourceKind int
 
