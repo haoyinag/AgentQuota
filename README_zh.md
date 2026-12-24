@@ -119,10 +119,10 @@ agent-quota --version              # 查看当前版本号
 
 #### macOS
 - **标准升级**：
-  - Homebrew：`brew upgrade --cask agent-quota`
+  - Homebrew：`brew update && brew upgrade --cask haoyinag/tap/agent-quota`
   - 手动 DMG：先从菜单栏退出（或执行 `/Applications/AgentQuota.app/Contents/MacOS/agent-quota --quit`），再将新版 `AgentQuota.app` 拖入「应用程序」覆盖即可。
 - **彻底卸载**：
-  - Homebrew：`brew uninstall --cask --zap agent-quota`
+  - Homebrew：`brew uninstall --cask --zap haoyinag/tap/agent-quota`
   - 手动安装：
     ```bash
     /Applications/AgentQuota.app/Contents/MacOS/agent-quota --uninstall --purge

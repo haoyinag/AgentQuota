@@ -658,6 +658,55 @@ static NSStatusItem *gStatusItem = nil;
 static AQMenuTarget *gTarget = nil;
 static NSPopover *gPopover = nil;
 static AQPopoverViewController *gPopoverVC = nil;
+static id gGlobalClickMonitor = nil;
+static id gLocalKeyMonitor = nil;
+static BOOL gMenuOpen = NO;
+static NSInteger gLastAutostartState = -1;
+
+static void stopPopoverMonitorsOnMain(void) {
+	if (gGlobalClickMonitor) {
+		[NSEvent removeMonitor:gGlobalClickMonitor];
+		gGlobalClickMonitor = nil;
+	}
+	if (gLocalKeyMonitor) {
+		[NSEvent removeMonitor:gLocalKeyMonitor];
+		gLocalKeyMonitor = nil;
+	}
+}
+
+static void closePopoverOnMain(void) {
+	stopPopoverMonitorsOnMain();
+	if (gPopover && gPopover.isShown) {
+		[gPopover performClose:nil];
+	}
+}
+
+static void startPopoverMonitorsOnMain(void) {
+	stopPopoverMonitorsOnMain();
+	gGlobalClickMonitor = [NSEvent addGlobalMonitorForEventsMatchingMask:(NSEventMaskLeftMouseDown | NSEventMaskRightMouseDown) handler:^(NSEvent *event) {
+		(void)event;
+		if (!gPopover || !gPopover.isShown || gMenuOpen) {
+			return;
+		}
+		NSPoint loc = [NSEvent mouseLocation];
+		NSWindow *popWin = gPopover.contentViewController.view.window;
+		if (popWin && NSPointInRect(loc, popWin.frame)) {
+			return;
+		}
+		NSWindow *btnWin = gStatusItem.button.window;
+		if (btnWin && NSPointInRect(loc, btnWin.frame)) {
+			return;
+		}
+		closePopoverOnMain();
+	}];
+	gLocalKeyMonitor = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown handler:^NSEvent *(NSEvent *event) {
+		if (event.keyCode == 53 && gPopover && gPopover.isShown) {
+			closePopoverOnMain();
+			return nil;
+		}
+		return event;
+	}];
+}
 
 static void showPopoverOnMain(void) {
 	if (!gStatusItem || !gStatusItem.button || !gPopover) {
@@ -666,6 +715,11 @@ static void showPopoverOnMain(void) {
 	if (!gPopover.isShown) {
 		[NSApp activateIgnoringOtherApps:YES];
 		[gPopover showRelativeToRect:gStatusItem.button.bounds ofView:gStatusItem.button preferredEdge:NSRectEdgeMinY];
+		NSWindow *popWin = gPopover.contentViewController.view.window;
+		if (popWin) {
+			[popWin makeKeyAndOrderFront:nil];
+		}
+		startPopoverMonitorsOnMain();
 	}
 }
 
@@ -674,16 +728,21 @@ static void togglePopoverOnMain(void) {
 		return;
 	}
 	if (gPopover.isShown) {
-		[gPopover performClose:nil];
+		closePopoverOnMain();
 	} else {
 		showPopoverOnMain();
 	}
 }
 
 static void rebuildContextMenu(BOOL autostartChecked) {
-	if (!gMenu || !gTarget) {
+	if (!gMenu || !gTarget || gMenuOpen) {
 		return;
 	}
+	NSInteger nextState = autostartChecked ? 1 : 0;
+	if (gLastAutostartState == nextState && gMenu.numberOfItems > 0) {
+		return;
+	}
+	gLastAutostartState = nextState;
 	[gMenu removeAllItems];
 
 	NSMenuItem *refreshItem = [[NSMenuItem alloc] initWithTitle:@"立即刷新" action:@selector(onMenuItem:) keyEquivalent:@"r"];
@@ -734,9 +793,7 @@ static void rebuildContextMenu(BOOL autostartChecked) {
 	NSEvent *ev = [NSApp currentEvent];
 	BOOL isRight = (ev && (ev.type == NSEventTypeRightMouseUp || (ev.modifierFlags & NSEventModifierFlagControl)));
 	if (isRight) {
-		if (gPopover && gPopover.isShown) {
-			[gPopover performClose:nil];
-		}
+		closePopoverOnMain();
 		if (gStatusItem && gStatusItem.button && gMenu) {
 			[gMenu popUpMenuPositioningItem:nil atLocation:NSMakePoint(0, gStatusItem.button.bounds.size.height + 4.0) inView:gStatusItem.button];
 		}
@@ -755,7 +812,7 @@ static void rebuildContextMenu(BOOL autostartChecked) {
 
 @end
 
-@interface AQAppDelegate : NSObject <NSApplicationDelegate, NSPopoverDelegate>
+@interface AQAppDelegate : NSObject <NSApplicationDelegate, NSPopoverDelegate, NSMenuDelegate>
 @end
 
 @implementation AQAppDelegate
@@ -766,6 +823,7 @@ static void rebuildContextMenu(BOOL autostartChecked) {
 		gTarget = [[AQMenuTarget alloc] init];
 		gMenu = [[NSMenu alloc] initWithTitle:@"Agent Quota"];
 		[gMenu setAutoenablesItems:NO];
+		gMenu.delegate = self;
 		rebuildContextMenu(NO);
 
 		gPopoverVC = [[AQPopoverViewController alloc] init];
@@ -803,8 +861,26 @@ static void rebuildContextMenu(BOOL autostartChecked) {
 	return NO;
 }
 
+- (void)applicationDidResignActive:(NSNotification *)notification {
+	(void)notification;
+	if (!gMenuOpen) {
+		closePopoverOnMain();
+	}
+}
+
+- (void)menuWillOpen:(NSMenu *)menu {
+	(void)menu;
+	gMenuOpen = YES;
+}
+
+- (void)menuDidClose:(NSMenu *)menu {
+	(void)menu;
+	gMenuOpen = NO;
+}
+
 - (void)popoverDidClose:(NSNotification *)notification {
 	(void)notification;
+	stopPopoverMonitorsOnMain();
 	dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
 		goMacTrayOnAction(MAC_CMD_POPOVER_CLOSE);
 	});
@@ -877,7 +953,9 @@ void macTraySetPopoverJSON(const char *jsonState, int autostartChecked) {
 					CGFloat prefH = [gPopoverVC.contentCanvas preferredHeight];
 					CGFloat popH = fmin(kPopoverMaxHeight, fmax(kPopoverMinHeight, prefH));
 					gPopoverVC.contentCanvas.frame = NSMakeRect(0, 0, kPopoverWidth, fmax(popH, prefH));
-					gPopover.contentSize = NSMakeSize(kPopoverWidth, popH);
+					if (fabs(gPopover.contentSize.height - popH) > 0.5 || fabs(gPopover.contentSize.width - kPopoverWidth) > 0.5) {
+						gPopover.contentSize = NSMakeSize(kPopoverWidth, popH);
+					}
 					[gPopoverVC.contentCanvas setNeedsDisplay:YES];
 				}
 			}
@@ -951,9 +1029,7 @@ void macTrayShowUpdateAlert(const char *title, const char *body, const char *ope
 void macTrayQuit(void) {
 	dispatch_async(dispatch_get_main_queue(), ^{
 		@autoreleasepool {
-			if (gPopover && gPopover.isShown) {
-				[gPopover performClose:nil];
-			}
+			closePopoverOnMain();
 			if (gStatusItem) {
 				[[NSStatusBar systemStatusBar] removeStatusItem:gStatusItem];
 				gStatusItem = nil;

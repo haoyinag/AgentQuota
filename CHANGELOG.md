@@ -5,6 +5,13 @@ All notable changes to `agent-quota` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.2] - 2026-12-24
+
+### Fixed
+- **macOS menu-bar popover intermittent stickiness**: Added global outside-click event monitoring (`NSEvent addGlobalMonitorForEventsMatchingMask:`), `Esc` key dismissal, `applicationDidResignActive:` dismissal, and explicit `makeKeyAndOrderFront:` on popover open in `tray_darwin.m` so clicking anywhere outside the popover reliably closes it even after idle background refreshes.
+- **macOS context menu & popover size jitter**: Added `NSMenuDelegate` tracking and state diffing so periodic 12s background refreshes no longer unconditionally rebuild `gMenu` while open or rewrite unchanged `gPopover.contentSize`.
+- **Homebrew docs**: Updated `README.md` and `README_zh.md` upgrade/uninstall commands to use the full tap identifier `haoyinag/tap/agent-quota`.
+
 ## [0.7.1] - 2026-12-23
 
 ### Added

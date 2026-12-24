@@ -12,7 +12,7 @@ import (
 const AppName = "agent-quota"
 
 // Version is the semantic version string, overridable via -ldflags "-X github.com/haoyinag/agent-quota/internal/config.Version=...".
-var Version = "v0.7.1"
+var Version = "v0.7.2"
 
 // BalanceAccountConfig defines an additional balance-platform account or gateway instance.
 // It enables monitoring multiple accounts/endpoints of the same provider side by side.

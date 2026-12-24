@@ -119,10 +119,10 @@ agent-quota --version              # Print current version
 
 #### macOS
 - **Upgrade**:
-  - Homebrew: `brew upgrade --cask agent-quota`
+  - Homebrew: `brew update && brew upgrade --cask haoyinag/tap/agent-quota`
   - Manual DMG: Quit from the menu bar (or run `/Applications/AgentQuota.app/Contents/MacOS/agent-quota --quit`), then drag the new `AgentQuota.app` into `/Applications` to replace it.
 - **Clean Uninstall**:
-  - Homebrew: `brew uninstall --cask --zap agent-quota`
+  - Homebrew: `brew uninstall --cask --zap haoyinag/tap/agent-quota`
   - Manual:
     ```bash
     /Applications/AgentQuota.app/Contents/MacOS/agent-quota --uninstall --purge
