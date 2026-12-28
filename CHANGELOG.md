@@ -5,6 +5,15 @@ All notable changes to `agent-quota` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.3] - 2026-12-28
+
+### Added
+- **Windows Start Menu & Linux desktop launcher auto-registration**: Automatically creates/updates a per-user Windows Start Menu shortcut (`%APPDATA%\Microsoft\Windows\Start Menu\Programs\Agent Quota.lnk`) via native Win32 COM `IShellLinkW` + `IPersistFile` (zero subprocesses, Scoop installs skipped to avoid duplicates) and a Linux XDG `.desktop` entry (`~/.local/share/applications/agent-quota.desktop`) on startup, and cleanly removes them on `--uninstall`.
+- **macOS App metadata**: Added `LSApplicationCategoryType` (`public.app-category.developer-tools`) to `AgentQuota.app`'s `Info.plist`.
+
+### Fixed
+- **Homebrew Tap CI auto-sync**: Isolated `Checkout packaging templates` to `path: _packaging` with `clean: false` in `.github/workflows/release.yml` so `dist/SHA256SUMS.txt` is preserved and `haoyinag/homebrew-tap` updates reliably on every release.
+
 ## [0.7.2] - 2026-12-24
 
 ### Fixed

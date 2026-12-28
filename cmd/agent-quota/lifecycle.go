@@ -8,6 +8,7 @@ import (
 
 	"github.com/haoyinag/agent-quota/internal/autostart"
 	"github.com/haoyinag/agent-quota/internal/config"
+	"github.com/haoyinag/agent-quota/internal/shortcut"
 	"github.com/haoyinag/agent-quota/internal/tray"
 )
 
@@ -19,6 +20,7 @@ type uninstallOptions struct {
 type uninstallDeps struct {
 	QuitRunning      func(timeout time.Duration) (stopped bool, found bool)
 	DisableAutostart func(appName string) error
+	RemoveShortcut   func() (bool, error)
 	RemoveConfigDir  func(dir string) error
 	ConfigDir        string
 	ExePath          string
@@ -70,6 +72,7 @@ func runUninstall(purge bool, silent bool) int {
 			DisableAutostart: func(appName string) error {
 				return autostart.SetEnabled(appName, false)
 			},
+			RemoveShortcut:  shortcut.Remove,
 			RemoveConfigDir: os.RemoveAll,
 			ConfigDir:       config.Dir(),
 			ExePath:         exePath,
@@ -109,6 +112,16 @@ func executeUninstall(opts uninstallOptions, deps uninstallDeps) uninstallReport
 		rep.HasError = true
 	} else {
 		rep.Lines = append(rep.Lines, "- 开机自启：已移除")
+	}
+
+	// 2.5 Remove Start Menu / desktop launcher shortcut if managed by agent-quota.
+	if deps.RemoveShortcut != nil {
+		if removed, err := deps.RemoveShortcut(); err != nil {
+			rep.Lines = append(rep.Lines, fmt.Sprintf("- 快捷方式：清理失败 (%v)", err))
+			rep.HasError = true
+		} else if removed {
+			rep.Lines = append(rep.Lines, "- 快捷方式：已从开始菜单/应用列表移除")
+		}
 	}
 
 	// 3. Optionally purge config, cache, and history directory.

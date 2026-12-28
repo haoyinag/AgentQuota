@@ -8,7 +8,7 @@ import (
 )
 
 func TestExecuteUninstall_KeepConfig(t *testing.T) {
-	var quitCalled, autostartDisabled, removedDir bool
+	var quitCalled, autostartDisabled, shortcutRemoved, removedDir bool
 	rep := executeUninstall(
 		uninstallOptions{Purge: false},
 		uninstallDeps{
@@ -19,6 +19,10 @@ func TestExecuteUninstall_KeepConfig(t *testing.T) {
 			DisableAutostart: func(appName string) error {
 				autostartDisabled = true
 				return nil
+			},
+			RemoveShortcut: func() (bool, error) {
+				shortcutRemoved = true
+				return true, nil
 			},
 			RemoveConfigDir: func(dir string) error {
 				removedDir = true
@@ -32,11 +36,14 @@ func TestExecuteUninstall_KeepConfig(t *testing.T) {
 	if rep.HasError {
 		t.Fatalf("expected no error, got report:\n%s", rep.Text())
 	}
-	if !quitCalled || !autostartDisabled {
-		t.Fatalf("expected quitCalled=%v and autostartDisabled=%v to both be true", quitCalled, autostartDisabled)
+	if !quitCalled || !autostartDisabled || !shortcutRemoved {
+		t.Fatalf("expected quitCalled=%v, autostartDisabled=%v, shortcutRemoved=%v to all be true", quitCalled, autostartDisabled, shortcutRemoved)
 	}
 	if removedDir {
 		t.Fatalf("expected config dir to be preserved when Purge=false")
+	}
+	if !strings.Contains(rep.Text(), "快捷方式：已从开始菜单") {
+		t.Fatalf("expected report to confirm shortcut removal, got:\n%s", rep.Text())
 	}
 	if !strings.Contains(rep.Text(), "已保留") || !strings.Contains(rep.Text(), "--purge") {
 		t.Fatalf("expected report to mention preserved config dir, got:\n%s", rep.Text())

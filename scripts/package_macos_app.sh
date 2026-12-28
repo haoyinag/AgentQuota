@@ -64,6 +64,8 @@ cat > "${CONTENTS_DIR}/Info.plist" <<EOF
   <string>${SHORT_VERSION}</string>
   <key>CFBundleVersion</key>
   <string>${SHORT_VERSION}</string>
+  <key>LSApplicationCategoryType</key>
+  <string>public.app-category.developer-tools</string>
   <key>LSMinimumSystemVersion</key>
   <string>12.0</string>
   <key>LSUIElement</key>

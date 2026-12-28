@@ -122,7 +122,9 @@ jobs:
         if: steps.check-token.outputs.has_token == 'true'
         uses: actions/checkout@v7
         with:
+          path: _packaging
           sparse-checkout: packaging/homebrew
+          clean: false
 
       - name: Update Homebrew Tap (haoyinag/homebrew-tap)
         if: steps.check-token.outputs.has_token == 'true'
@@ -133,7 +135,7 @@ jobs:
           VER="${GITHUB_REF_NAME#v}"
           DMG_SHA="$(awk '/AgentQuota-macos-universal\.dmg$/ {print $1}' dist/SHA256SUMS.txt)"
           git clone --depth 1 "https://x-access-token:${RELEASE_BOT_TOKEN}@github.com/haoyinag/homebrew-tap.git" /tmp/homebrew-tap
-          cp packaging/homebrew/Casks/agent-quota.rb /tmp/homebrew-tap/Casks/agent-quota.rb
+          cp _packaging/packaging/homebrew/Casks/agent-quota.rb /tmp/homebrew-tap/Casks/agent-quota.rb
           cd /tmp/homebrew-tap
           sed -i -E \
             -e "s/version \"[^\"]+\"/version \"${VER}\"/" \

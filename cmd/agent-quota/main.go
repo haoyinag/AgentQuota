@@ -13,6 +13,7 @@ import (
 	"github.com/haoyinag/agent-quota/internal/model"
 	"github.com/haoyinag/agent-quota/internal/provider"
 	"github.com/haoyinag/agent-quota/internal/scheduler"
+	"github.com/haoyinag/agent-quota/internal/shortcut"
 	"github.com/haoyinag/agent-quota/internal/tray"
 )
 
@@ -79,6 +80,9 @@ func main() {
 	}
 	defer tray.ReleaseSingleInstance()
 	_ = autostart.SyncPathIfEnabled(config.AppName)
+	go func() {
+		_ = shortcut.Ensure()
+	}()
 	cfg, _ := config.Load()
 
 	providers := provider.BuildFromConfig(cfg)
